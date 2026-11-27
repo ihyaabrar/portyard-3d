@@ -321,9 +321,9 @@ pub fn spawn_rail_station_and_oil_terminal(
             // Clusters of Distinct Metallic 200L Oil Drums (Blue, Amber, Red with silver ribs!)
             let drum_mesh = meshes.add(Cylinder::new(0.32, 0.96));
             let drum_mats = [oil_drum_blue, oil_drum_amber, oil_drum_red];
-            for group in 0..3 {
+            for (group, mat) in drum_mats.iter().enumerate() {
                 let gx = -5.0 + (group as f32) * 5.0;
-                let mat = drum_mats[group].clone();
+                let mat = mat.clone();
                 for row in 0..3 {
                     for col in 0..4 {
                         let dx = gx + (col as f32 - 1.5) * 0.76;

@@ -65,7 +65,7 @@ pub fn init_procedural_textures(mut commands: Commands, mut images: ResMut<Asset
         for x in 0..SZ {
             let n = (hash_u32(x.wrapping_mul(19349663) ^ y.wrapping_mul(83492791)) & 0xFF) as i32;
             let speckle = (n - 128) / 28;
-            let is_joint = x < 2 || y < 2 || (x >= 63 && x <= 64) || (y >= 63 && y <= 64);
+            let is_joint = x < 2 || y < 2 || (63..=64).contains(&x) || (63..=64).contains(&y);
             let base = if is_joint { 196 } else { 234 + speckle };
             let r = base.clamp(175, 246) as u8;
             let g = (base + 4).clamp(180, 250) as u8;
@@ -95,7 +95,7 @@ pub fn init_procedural_textures(mut commands: Commands, mut images: ResMut<Asset
     for y in 0..SZ {
         for x in 0..SZ {
             let rib = ((x as f32 / 8.0) * std::f32::consts::TAU).sin();
-            let border = y < 5 || y > SZ - 6 || x < 4 || x > SZ - 5;
+            let border = !(5..=SZ - 6).contains(&y) || !(4..=SZ - 5).contains(&x);
             let shade = if border {
                 210.0
             } else {

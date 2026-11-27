@@ -1,7 +1,9 @@
 use bevy::input::mouse::{MouseMotion, MouseScrollUnit, MouseWheel};
 use std::f32::consts::{PI, TAU};
+use bevy::camera::Hdr;
+use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
-use crate::simulation::{CameraPreset, LightingMode, SimConfig};
+use crate::simulation::{CameraPreset, SimConfig};
 use crate::vehicles::VehicleTag;
 
 pub struct CameraControlPlugin;
@@ -10,7 +12,7 @@ impl Plugin for CameraControlPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, spawn_orbit_camera).add_systems(
             Update,
-            (apply_camera_presets, update_orbit_camera, update_horizon_fog),
+            (apply_camera_presets, update_orbit_camera),
         );
     }
 }
@@ -47,6 +49,13 @@ fn spawn_orbit_camera(mut commands: Commands) {
     let tf = compute_camera_transform(&cam);
     commands.spawn((
         Camera3d::default(),
+        // HDR + bloom so beacons, floodlights and lighthouse read as light sources at night;
+        // intensity follows the lighting mode (see environment::update_lighting_mode)
+        Hdr,
+        Bloom {
+            intensity: 0.04,
+            ..Bloom::NATURAL
+        },
         DistanceFog {
             color: Color::srgb(0.82, 0.91, 0.99),
             falloff: FogFalloff::Linear {
@@ -58,20 +67,6 @@ fn spawn_orbit_camera(mut commands: Commands) {
         cam,
         tf,
     ));
-}
-
-fn update_horizon_fog(config: Res<SimConfig>, mut fog_q: Query<&mut DistanceFog>) {
-    if !config.is_changed() {
-        return;
-    }
-    let Ok(mut fog) = fog_q.single_mut() else {
-        return;
-    };
-    fog.color = match config.lighting {
-        LightingMode::Day => Color::srgb(0.82, 0.91, 0.99),
-        LightingMode::Sunset => Color::srgb(0.95, 0.78, 0.66),
-        LightingMode::Night => Color::srgb(0.05, 0.10, 0.18),
-    };
 }
 
 fn compute_camera_transform(cam: &OrbitCamera) -> Transform {

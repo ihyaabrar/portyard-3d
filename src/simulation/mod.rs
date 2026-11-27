@@ -479,8 +479,10 @@ mod tests {
 
     #[test]
     fn kpi_tracks_dwell_and_throughput() {
-        let mut tel = SimTelemetry::default();
-        tel.sim_seconds = 100.0;
+        let mut tel = SimTelemetry {
+            sim_seconds: 100.0,
+            ..Default::default()
+        };
         tel.record_stored("PLT-001");
         tel.sim_seconds = 160.0;
         tel.record_removed("PLT-001");

@@ -6,6 +6,7 @@ pub mod rail_station;
 pub mod textures;
 pub mod warehouse;
 
+use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use crate::simulation::{LightingMode, SimConfig};
 
@@ -142,59 +143,107 @@ fn setup_lighting(mut commands: Commands) {
     ));
 }
 
+/// Target look for one lighting mode.
+struct LightingPreset {
+    sky: Color,
+    ambient_color: Color,
+    ambient_brightness: f32,
+    sun_color: Color,
+    sun_illuminance: f32,
+    sun_pos: Vec3,
+    flood_intensity: f32,
+    bloom: f32,
+}
+
+fn lighting_preset(mode: LightingMode) -> LightingPreset {
+    match mode {
+        LightingMode::Day => LightingPreset {
+            sky: Color::srgb(0.82, 0.91, 0.99),
+            ambient_color: Color::srgb(0.92, 0.96, 1.0),
+            ambient_brightness: 450.0,
+            sun_color: Color::srgb(1.0, 0.99, 0.96),
+            sun_illuminance: 14_500.0,
+            sun_pos: Vec3::new(36.0, 48.0, 28.0),
+            flood_intensity: 0.0,
+            bloom: 0.04,
+        },
+        LightingMode::Sunset => LightingPreset {
+            sky: Color::srgb(0.95, 0.78, 0.66),
+            ambient_color: Color::srgb(0.98, 0.84, 0.74),
+            ambient_brightness: 290.0,
+            sun_color: Color::srgb(1.0, 0.74, 0.52),
+            sun_illuminance: 8_500.0,
+            sun_pos: Vec3::new(-42.0, 18.0, 22.0),
+            flood_intensity: 400_000.0,
+            bloom: 0.10,
+        },
+        LightingMode::Night => LightingPreset {
+            sky: Color::srgb(0.05, 0.10, 0.18),
+            ambient_color: Color::srgb(0.35, 0.52, 0.78),
+            ambient_brightness: 140.0,
+            sun_color: Color::srgb(0.65, 0.78, 1.0),
+            sun_illuminance: 2_000.0,
+            sun_pos: Vec3::new(24.0, 34.0, -20.0),
+            flood_intensity: 1_600_000.0,
+            bloom: 0.20,
+        },
+    }
+}
+
+fn mix_color(from: Color, to: Color, t: f32) -> Color {
+    let a = from.to_linear();
+    let b = to.to_linear();
+    Color::LinearRgba(LinearRgba::new(
+        a.red + (b.red - a.red) * t,
+        a.green + (b.green - a.green) * t,
+        a.blue + (b.blue - a.blue) * t,
+        a.alpha + (b.alpha - a.alpha) * t,
+    ))
+}
+
+/// Eases sky, ambient, sun, fog, and floodlights toward the selected mode over ~1.5s
+/// instead of snapping, so switching Day/Sunset/Night reads as a time-of-day change.
 fn update_lighting_mode(
+    time: Res<Time<Real>>,
     config: Res<SimConfig>,
+    mut blend: Local<Option<f32>>,
     mut clear_color: ResMut<ClearColor>,
     mut ambient: ResMut<GlobalAmbientLight>,
     mut sun_q: Query<(&mut DirectionalLight, &mut Transform), With<SunLight>>,
     mut flood_q: Query<&mut PointLight, With<YardFloodLight>>,
+    mut fog_q: Query<&mut DistanceFog>,
+    mut bloom_q: Query<&mut Bloom>,
 ) {
-    if !config.is_changed() {
-        return;
+    if config.is_changed() {
+        *blend = Some(0.0);
     }
+    let Some(progress) = *blend else {
+        return;
+    };
+    let next = (progress + time.delta_secs() / 1.5).min(1.0);
+    // Ease toward the target each frame; the step size shrinks so the motion settles
+    let t = if next >= 1.0 { 1.0 } else { (time.delta_secs() * 3.0).min(1.0) };
+    *blend = if next >= 1.0 { None } else { Some(next) };
 
-    match config.lighting {
-        LightingMode::Day => {
-            clear_color.0 = Color::srgb(0.82, 0.91, 0.99);
-            ambient.color = Color::srgb(0.92, 0.96, 1.0);
-            ambient.brightness = 450.0;
-            if let Ok((mut light, mut tf)) = sun_q.single_mut() {
-                light.color = Color::srgb(1.0, 0.99, 0.96);
-                light.illuminance = 14_500.0;
-                *tf = Transform::from_xyz(36.0, 48.0, 28.0)
-                    .looking_at(Vec3::new(0.0, 0.0, 4.0), Vec3::Y);
-            }
-            for mut flood in &mut flood_q {
-                flood.intensity = 0.0;
-            }
-        }
-        LightingMode::Sunset => {
-            clear_color.0 = Color::srgb(0.95, 0.78, 0.66);
-            ambient.color = Color::srgb(0.98, 0.84, 0.74);
-            ambient.brightness = 290.0;
-            if let Ok((mut light, mut tf)) = sun_q.single_mut() {
-                light.color = Color::srgb(1.0, 0.74, 0.52);
-                light.illuminance = 8_500.0;
-                *tf = Transform::from_xyz(-42.0, 18.0, 22.0)
-                    .looking_at(Vec3::new(0.0, 0.0, 4.0), Vec3::Y);
-            }
-            for mut flood in &mut flood_q {
-                flood.intensity = 400_000.0;
-            }
-        }
-        LightingMode::Night => {
-            clear_color.0 = Color::srgb(0.05, 0.10, 0.18);
-            ambient.color = Color::srgb(0.35, 0.52, 0.78);
-            ambient.brightness = 140.0;
-            if let Ok((mut light, mut tf)) = sun_q.single_mut() {
-                light.color = Color::srgb(0.65, 0.78, 1.0);
-                light.illuminance = 2_000.0;
-                *tf = Transform::from_xyz(24.0, 34.0, -20.0)
-                    .looking_at(Vec3::new(0.0, 0.0, 4.0), Vec3::Y);
-            }
-            for mut flood in &mut flood_q {
-                flood.intensity = 1_600_000.0;
-            }
-        }
+    let target = lighting_preset(config.lighting);
+    clear_color.0 = mix_color(clear_color.0, target.sky, t);
+    ambient.color = mix_color(ambient.color, target.ambient_color, t);
+    ambient.brightness += (target.ambient_brightness - ambient.brightness) * t;
+    if let Ok((mut light, mut tf)) = sun_q.single_mut() {
+        light.color = mix_color(light.color, target.sun_color, t);
+        light.illuminance += (target.sun_illuminance - light.illuminance) * t;
+        let goal = Transform::from_translation(target.sun_pos)
+            .looking_at(Vec3::new(0.0, 0.0, 4.0), Vec3::Y);
+        tf.translation = tf.translation.lerp(goal.translation, t);
+        tf.rotation = tf.rotation.slerp(goal.rotation, t);
+    }
+    for mut flood in &mut flood_q {
+        flood.intensity += (target.flood_intensity - flood.intensity) * t;
+    }
+    for mut fog in &mut fog_q {
+        fog.color = mix_color(fog.color, target.sky, t);
+    }
+    for mut bloom in &mut bloom_q {
+        bloom.intensity += (target.bloom - bloom.intensity) * t;
     }
 }

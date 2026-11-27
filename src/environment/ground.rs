@@ -1,11 +1,10 @@
+use bevy::mesh::VertexAttributeValues;
 use bevy::prelude::*;
 use crate::environment::textures::ProceduralTextures;
 use crate::simulation::SimConfig;
 
 #[derive(Component)]
-pub struct OceanSurface {
-    pub base_y: f32,
-}
+pub struct OceanSurface;
 
 #[derive(Component)]
 pub struct OceanShimmer {
@@ -30,8 +29,9 @@ pub fn spawn_ground_and_port(
         ..default()
     });
     commands.spawn((
-        OceanSurface { base_y: -1.35 },
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(360.0, 140.0))),
+        OceanSurface,
+        // Subdivided so animate_ocean_surface can displace real swell into it
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(360.0, 140.0).subdivisions(71))),
         MeshMaterial3d(ocean_mat),
         Transform::from_xyz(0.0, -1.35, -80.0),
     ));
@@ -394,18 +394,50 @@ fn spawn_quay_container_stacks(
 pub fn animate_ocean_surface(
     time: Res<Time>,
     config: Res<SimConfig>,
-    mut ocean_q: Query<(&OceanSurface, &mut Transform), Without<OceanShimmer>>,
+    ocean_q: Query<&Mesh3d, With<OceanSurface>>,
+    mut meshes: ResMut<Assets<Mesh>>,
     mut shimmer_q: Query<(&OceanShimmer, &mut Transform), Without<OceanSurface>>,
 ) {
     if config.paused {
         return;
     }
     let t = time.elapsed_secs();
-    for (ocean, mut tf) in &mut ocean_q {
-        tf.translation.y = ocean.base_y + (t * 1.1).sin() * 0.04;
+    for mesh_handle in &ocean_q {
+        let Some(mut mesh) = meshes.get_mut(&mesh_handle.0) else {
+            continue;
+        };
+        if let Some(VertexAttributeValues::Float32x3(positions)) =
+            mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
+        {
+            for p in positions.iter_mut() {
+                p[1] = ocean_wave_height(p[0], p[2], t);
+            }
+        }
+        mesh.compute_normals();
     }
     for (shimmer, mut tf) in &mut shimmer_q {
         tf.translation.x = shimmer.base_x + (t * 0.6 + shimmer.phase).sin() * 1.1;
         tf.translation.y = -1.30 + (t * 1.4 + shimmer.phase).cos() * 0.03;
+    }
+}
+
+/// Sum of three travelling sines: long harbour swell plus two short chop directions.
+/// Amplitudes stay under ~0.2m so the quay wall and hulls never clip into the water.
+fn ocean_wave_height(x: f32, z: f32, t: f32) -> f32 {
+    0.09 * (x * 0.21 + z * 0.06 + t * 0.9).sin()
+        + 0.05 * (x * -0.13 + z * 0.37 + t * 1.6).sin()
+        + 0.03 * (x * 0.52 + z * 0.29 + t * 2.3).sin()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ocean_waves_stay_shallow() {
+        for i in 0..200 {
+            let h = ocean_wave_height(i as f32 * 1.7, i as f32 * -0.9, i as f32 * 0.13);
+            assert!(h.abs() <= 0.17 + 1e-4);
+        }
     }
 }
