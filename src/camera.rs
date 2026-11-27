@@ -84,6 +84,12 @@ fn apply_camera_presets(
         return;
     };
 
+    if let Some(p) = config.focus_request.take() {
+        cam.target_focus = Vec3::new(p.x.clamp(-125.0, 125.0), 2.0, p.y.clamp(-65.0, 110.0));
+        cam.target_radius = cam.target_radius.min(40.0);
+        return;
+    }
+
     // Continuous follow if follow_target is active
     if let Some(ref target_id) = config.follow_target {
         for (tag, gtf) in &vehicle_q {
@@ -201,6 +207,7 @@ fn update_orbit_camera(
     time: Res<Time<Real>>,
     mut config: ResMut<SimConfig>,
     mouse_buttons: Res<ButtonInput<MouseButton>>,
+    touches: Res<Touches>,
     mut motion_reader: MessageReader<MouseMotion>,
     mut wheel_reader: MessageReader<MouseWheel>,
     mut cam_q: Query<(&mut OrbitCamera, &mut Transform)>,
@@ -223,12 +230,32 @@ fn update_orbit_camera(
         };
     }
 
+    // Touch: one finger orbits, two fingers pinch-zoom and pan
+    let active: Vec<_> = touches.iter().collect();
+    let mut touch_pan = Vec2::ZERO;
+    match active.as_slice() {
+        [t] => {
+            let d = t.delta();
+            cam.target_yaw -= d.x * 0.0065;
+            cam.target_pitch = (cam.target_pitch + d.y * 0.0055).clamp(0.14, 1.42);
+        }
+        [a, b, ..] => {
+            let now = a.position().distance(b.position());
+            let before = (a.position() - a.delta()).distance(b.position() - b.delta());
+            scroll += (now - before) * 0.08;
+            touch_pan = (a.delta() + b.delta()) * 0.5;
+        }
+        [] => {}
+    }
+
     if mouse_buttons.pressed(MouseButton::Left) && delta.length_squared() > 0.0 {
         cam.target_yaw -= delta.x * 0.0065;
         cam.target_pitch = (cam.target_pitch + delta.y * 0.0055).clamp(0.14, 1.42);
     }
 
-    if mouse_buttons.pressed(MouseButton::Right) && delta.length_squared() > 0.0 {
+    let pan_delta = if mouse_buttons.pressed(MouseButton::Right) { delta } else { touch_pan };
+    if pan_delta.length_squared() > 0.0 {
+        let delta = pan_delta;
         // Detach follow target when user manually pans
         config.follow_target = None;
         config.camera_preset = CameraPreset::Free;

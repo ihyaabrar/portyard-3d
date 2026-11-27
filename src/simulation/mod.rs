@@ -65,6 +65,8 @@ pub enum SimCommand {
     SetOperationMode(OperationMode),
     SetCameraPreset(CameraPreset),
     FollowVehicle(String),
+    /// Free camera focus on a world XZ point (minimap click)
+    FocusPoint(f32, f32),
     ClearSelection,
     SpawnTruckNow,
     ClearRacks,
@@ -80,6 +82,7 @@ pub struct SimConfig {
     pub camera_preset: CameraPreset,
     pub follow_target: Option<String>,
     pub camera_snap_requested: bool,
+    pub focus_request: Option<Vec2>,
 }
 
 impl Default for SimConfig {
@@ -92,6 +95,7 @@ impl Default for SimConfig {
             camera_preset: CameraPreset::Overview,
             follow_target: None,
             camera_snap_requested: true,
+            focus_request: None,
         }
     }
 }
@@ -335,6 +339,11 @@ fn process_sim_commands(
                     _ => None,
                 };
                 config.camera_snap_requested = true;
+            }
+            SimCommand::FocusPoint(x, z) => {
+                config.follow_target = None;
+                config.camera_preset = CameraPreset::Free;
+                config.focus_request = Some(Vec2::new(x, z));
             }
             SimCommand::FollowVehicle(id) => {
                 config.follow_target = Some(id.clone());

@@ -164,6 +164,53 @@
         </div>
       </section>
 
+      <!-- Cargo flow KPIs, all derived from simulation state -->
+      <section class="panel-section" aria-labelledby="sec-kpi">
+        <div class="section-head">
+          <h3 id="sec-kpi" class="section-label" data-i18n="sec_kpi">Cargo Flow</h3>
+        </div>
+        <div class="metric-row metric-row-2">
+          <div class="metric-cell">
+            <span class="metric-label" data-i18n="kpi_in">Stored / sim-hour</span>
+            <span class="mono-value" id="kpi-in">0</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label" data-i18n="kpi_out">Dispatched / sim-hour</span>
+            <span class="mono-value" id="kpi-out">0</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label" data-i18n="kpi_dwell">Avg rack dwell</span>
+            <span class="mono-value" id="kpi-dwell">-</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label" data-i18n="kpi_queue">Rail platform queue</span>
+            <span class="mono-value" id="kpi-queue">0</span>
+          </div>
+        </div>
+        <div class="util-chart">
+          <div class="section-head">
+            <span class="metric-label" data-i18n="kpi_util">Rack occupancy, last 10 sim-minutes</span>
+            <span class="mono-value util-now" id="kpi-util-now"></span>
+          </div>
+          <div id="kpi-util-empty" class="empty-state" data-i18n="kpi_util_empty">
+            Occupancy history appears after the first 20 sim-seconds.
+          </div>
+          <svg id="kpi-util-svg" class="util-svg" viewBox="0 0 240 40" preserveAspectRatio="none" role="img" aria-label="Rack occupancy" hidden>
+            <polygon id="kpi-util-area" class="util-area" points="" />
+            <polyline id="kpi-util-line" class="util-line" points="" />
+          </svg>
+        </div>
+      </section>
+      <!-- Top-down yard map: dots are live units -->
+      <section class="panel-section" aria-labelledby="sec-map">
+        <div class="section-head">
+          <h3 id="sec-map" class="section-label" data-i18n="sec_map">Yard Map</h3>
+          <span class="section-hint" data-i18n="map_hint">Click a dot to follow, ground to move</span>
+        </div>
+        <div id="map-loading" class="empty-state" data-i18n="map_loading">Map loads with the 3D engine.</div>
+        <!-- Pointer shortcut only: the fleet list and zone buttons give keyboard access to the same targets -->
+        <canvas id="minimap" class="minimap" role="img" aria-label="Top-down yard map with live vehicle positions" hidden></canvas>
+      </section>
       <!-- Active Fleet & Port Facilities (Click to focus camera) -->
       <section class="panel-section" aria-labelledby="sec-fleet">
         <div class="section-head">
@@ -415,6 +462,10 @@
           <div class="shortcut-row">
             <dt data-i18n="help_zoom_k">Scroll Wheel</dt>
             <dd data-i18n="help_zoom_v">Zoom in or out</dd>
+          </div>
+          <div class="shortcut-row">
+            <dt data-i18n="help_touch_k">Touch</dt>
+            <dd data-i18n="help_touch_v">One finger orbits, two fingers pinch to zoom and drag to pan, tap selects</dd>
           </div>
           <div class="shortcut-row">
             <dt><kbd>Space</kbd></dt>

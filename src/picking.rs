@@ -155,6 +155,35 @@ const BUILDING_BOXES: &[StaticPickBox] = &[
     },
 ];
 
+#[derive(Serialize)]
+pub struct LayoutBox {
+    pub id: &'static str,
+    pub name_en: &'static str,
+    pub name_id: &'static str,
+    pub x: f32,
+    pub z: f32,
+    pub half_x: f32,
+    pub half_z: f32,
+    pub preset: &'static str,
+}
+
+/// Building footprints for the HUD minimap; same source as click picking.
+pub fn layout_boxes() -> Vec<LayoutBox> {
+    BUILDING_BOXES
+        .iter()
+        .map(|b| LayoutBox {
+            id: b.id,
+            name_en: b.name_en,
+            name_id: b.name_id,
+            x: b.center.x,
+            z: b.center.z,
+            half_x: b.half_extents.x,
+            half_z: b.half_extents.z,
+            preset: b.preset,
+        })
+        .collect()
+}
+
 fn ray_aabb_distance(origin: Vec3, dir: Vec3, center: Vec3, half: Vec3) -> Option<f32> {
     let min = center - half;
     let max = center + half;
@@ -295,6 +324,7 @@ fn ray_obb_distance(
 
 fn handle_3d_click_picking(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
+    touches: Res<Touches>,
     windows: Query<&Window>,
     cam_q: Query<(&Camera, &GlobalTransform), With<OrbitCamera>>,
     pallet_q: Query<(Entity, &GlobalTransform), With<CargoPallet>>,
@@ -302,28 +332,40 @@ fn handle_3d_click_picking(
     mut press_state: ResMut<PointerPressState>,
     mut selection: ResMut<Selection>,
 ) {
-    let Ok(window) = windows.single() else {
-        return;
-    };
-    let Some(cursor) = window.cursor_position() else {
-        return;
+    // A short tap selects like a click; a moved finger was an orbit
+    let tap = touches
+        .iter_just_released()
+        .find(|t| t.start_position().distance(t.position()) <= 10.0)
+        .map(|t| t.position());
+
+    let cursor = if let Some(pos) = tap {
+        press_state.press_pos = None;
+        pos
+    } else {
+        let Ok(window) = windows.single() else {
+            return;
+        };
+        let Some(cursor) = window.cursor_position() else {
+            return;
+        };
+        cursor
     };
 
-    if mouse_buttons.just_pressed(MouseButton::Left) {
-        press_state.press_pos = Some(cursor);
-        return;
-    }
-
-    if !mouse_buttons.just_released(MouseButton::Left) {
-        return;
-    }
-
-    let Some(start) = press_state.press_pos.take() else {
-        return;
-    };
-    // A drag is an orbit, not a click
-    if start.distance(cursor) > 6.0 {
-        return;
+    if tap.is_none() {
+        // Press and release can land in the same frame on a fast click, so don't return after a press
+        if mouse_buttons.just_pressed(MouseButton::Left) {
+            press_state.press_pos = Some(cursor);
+        }
+        if !mouse_buttons.just_released(MouseButton::Left) {
+            return;
+        }
+        let Some(start) = press_state.press_pos.take() else {
+            return;
+        };
+        // A drag is an orbit, not a click
+        if start.distance(cursor) > 6.0 {
+            return;
+        }
     }
 
     let Ok((camera, cam_gtf)) = cam_q.single() else {

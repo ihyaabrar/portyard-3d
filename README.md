@@ -4,14 +4,17 @@ A real-time interactive 3D Port & Factory Warehouse logistics simulation built i
 
 ## Features
 
-- **Integrated 180m x 92m Port & Industrial Complex:**
-  - **Harbor & Sea:** Animated maritime ocean surface, breakwater pier, lighthouse, harbor channel buoys, escort tugboat, and 42m container cargo ship (`SHIP-01`) with bulbous bow, rotating radar, lifeboats, and 5 container bays.
-  - **Dual Active STS Port Cranes:** `STS-01` and `STS-02` operating in parallel to unload shipping containers from the ship deck to the quay yard.
-  - **Automated Loading Bay & Warehouse:** Flatbed cargo trucks (`TRK-01`, ...) arrive, open hinged sideboards & tailgates 90 degrees, and 2 counterbalance forklifts (`FL-01`, `FL-02`) transfer pallets onto 24 indexed 3-tier storage rack slots (`A1-B1-L1` to `B2-B2-L3`) using Bevy ECS `ChildOf` re-parenting.
-  - **Multi-Function Industrial Buildings:** Port Control Tower, Manufacturing Assembly Plant with 3 Silo Tanks, Cold Storage & Reefer Facility, 3-Story Customs & Logistics HQ Office, Fuel Depot & Solar Energy Station, South Outbound Dispatch Warehouse, and Dual-Lane Security Weighbridge Gatehouse.
-  - **Multi-Zone Autonomous Traffic:** `REEFER-01` (Cold-Chain Box Truck), `TANKER-01` (Fuel Tanker), and `SHUTTLE-01` (Port Container Tractor) circulating on separated two-lane roads.
-- **Atmosphere & Lighting:** Bright Daylight (default), Sunset, and Night modes with dynamic yard floodlights, horizon `DistanceFog`, and drifting sky clouds.
-- **Bilingual Web HUD (EN primary / ID toggle):** Live ECS telemetry, interactive fleet follow list, 5 Industrial Zone quick-jump buttons, 6 camera presets, playback/speed controls (`0.5x` - `4x`), keyboard shortcuts (`Space`, `1`-`6`, `I`, `?`, `Escape`), and WCAG AA verified contrast.
+- **Integrated Port & Industrial Complex:**
+  - **Harbor & Sea:** Ocean surface with mesh-displaced swell, breakwater pier, lighthouse, channel buoys, escort tugboat, and a 42m container ship (`SHIP-01`) with radar, lifeboats, and 5 container bays.
+  - **Dual STS Port Cranes:** `STS-01` and `STS-02` land the vessel's manifest containers on the quay yard.
+  - **Loading Bay & Warehouse:** Flatbed trucks (`TRK-01`, ...) devan a landed container, open hinged sideboards and tailgates, and 2 counterbalance forklifts (`FL-01`, `FL-02`) store the pallets in 24 indexed 3-tier rack slots (`A1-B1-L1` to `B2-B2-L3`).
+  - **Intermodal Rail Station:** `RAIL-TRK-01` pulls stored pallets out of the racks and drops them at the rail platform, where `RMG-01` loads them onto `TRAIN-01` flatcars next to the oil tank car loading arm.
+  - **Industrial Buildings:** Port Control Tower, Assembly Plant with 3 silos, Cold Storage, Customs & Logistics HQ, Fuel Depot & Solar Station, South Outbound Warehouse, and a weighbridge gatehouse.
+  - **Yard Traffic:** `REEFER-01`, `TANKER-01`, and `RAIL-TRK-01` drive with kinematic braking and anti-collision yielding.
+- **Traceable Cargo Flow:** every pallet's manifest entry names the container it came out of, and follows it through truck, forklift, rack, rail truck, and train. When the racks are full while a truck waits, a forklift dispatches one stored pallet outbound so unloading can continue.
+- **Atmosphere & Lighting:** Day, Sunset, and Night modes that blend over about 1.5 seconds, HDR bloom that rises toward night, yard floodlights, horizon fog, and drifting clouds.
+- **Bilingual Web HUD (EN / ID):** live telemetry, cargo flow KPIs (stored and dispatched per sim-hour, average rack dwell, rail platform queue, occupancy history), a clickable top-down yard map, fleet follow list, zone quick-jumps, 6 camera presets, pause and `0.5x` to `4x` speed, a live info card for clicked objects, CSV export, and keyboard shortcuts (`Space`, `1`-`6`, `I`, `?`, `Escape`).
+- **Input:** mouse orbit / pan / zoom, and touch (one finger orbits, two fingers pinch-zoom and pan, tap selects).
 
 ## Prerequisites
 
@@ -38,6 +41,16 @@ Serve the `dist/` folder with any static HTTP server:
 python -m http.server 8080 --bind 127.0.0.1 --directory dist
 ```
 
+## Tests & Lints
+
+Unit tests and clippy run natively (CI runs both before the Pages build):
+```bash
+cargo test
+cargo clippy --all-targets -- -D warnings
+```
+
+The first native build compiles all of Bevy and takes a while; later runs only rebuild this crate. On Linux, Bevy needs `libasound2-dev` and `libudev-dev`.
+
 ## Project Structure
 
 ```text
@@ -46,24 +59,31 @@ python -m http.server 8080 --bind 127.0.0.1 --directory dist
 ├── index.html                  # Semantic HTML shell + WebGL2 canvas + HUD
 ├── web/
 │   ├── styles.css              # Clean White & Maritime Blue WCAG AA stylesheet
-│   └── ui.js                   # Bilingual (EN/ID) UI controller & WASM bridge
+│   └── ui.js                   # Bilingual (EN/ID) UI controller, minimap & WASM bridge
 └── src/
     ├── main.rs                 # Bevy App entrypoint & WindowPlugin (#sim-canvas)
-    ├── bridge.rs               # JS <-> Rust command queue & telemetry JSON exports
-    ├── camera.rs               # Orbit/Pan/Zoom camera, DistanceFog, presets & follow mode
-    ├── simulation/mod.rs       # SimConfig, SimTelemetry, command dispatcher
-    ├── cargo/mod.rs            # Procedural wooden pallets & 4 cargo payload types
+    ├── bridge.rs               # JS <-> Rust command queue, telemetry JSON, wasm_bindgen exports
+    ├── camera.rs               # Orbit/pan/zoom (mouse + touch), presets, follow, HDR bloom
+    ├── physics.rs              # Kinematic driving, anti-collision corridor, deadlock breaker
+    ├── picking.rs              # Click/tap picking (oriented boxes) & live selection card
+    ├── manifest.rs             # Cargo manifest ledger
+    ├── simulation/mod.rs       # SimConfig, SimTelemetry, KPIs, command dispatcher
+    ├── cargo/mod.rs            # Pallets & 4 payload types with shared meshes/materials
     ├── environment/
-    │   ├── mod.rs              # Lighting modes & drifting sky clouds
-    │   ├── ground.rs           # Ocean, quay wall, roads, trees, container yard
-    │   ├── warehouse.rs        # Main semi-open warehouse & weighbridge gatehouse
+    │   ├── mod.rs              # Eased lighting modes & sky clouds
+    │   ├── ground.rs           # Ocean swell, quay wall, roads, trees, container yard
+    │   ├── warehouse.rs        # Main warehouse & weighbridge gatehouse
     │   ├── buildings.rs        # Control Tower, Factory+Silos, Cold Storage, HQ, Fuel/Solar, Lighthouse
+    │   ├── rail_station.rs     # Rail station, RMG-01 crane, oil terminal
+    │   ├── effects.rs          # Smoke and ship wake
+    │   ├── textures.rs         # Procedural textures
     │   └── racks.rs            # 24-slot 3-tier pallet rack registry
     └── vehicles/
         ├── mod.rs              # Vehicle plugin & movement helpers
-        ├── ship.rs             # Container Cargo Ship, Tugboat & buoys
-        ├── crane.rs            # Dual active STS Port Gantry Cranes
-        ├── truck.rs            # Detailed Flatbed Truck & unloading state machine
-        ├── forklift.rs         # Dual Counterbalance Forklifts & rack stacking FSM
-        └── traffic.rs          # Autonomous REEFER-01, TANKER-01 & SHUTTLE-01
+        ├── ship.rs             # Container ship, tugboat & buoys
+        ├── crane.rs            # STS gantry cranes
+        ├── truck.rs            # Flatbed truck & unloading state machine
+        ├── forklift.rs         # Forklifts & rack stacking state machine
+        ├── train.rs            # Freight train & loading cycle
+        └── traffic.rs          # REEFER-01, TANKER-01 & RAIL-TRK-01
 ```

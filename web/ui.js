@@ -80,6 +80,18 @@
       help_space_v: "Pause or resume simulation",
       help_cams_v: "Switch camera presets instantly",
       help_drawer_v: "Toggle Yard Telemetry Inspector",
+      help_touch_k: "Touch",
+      help_touch_v: "One finger orbits, two fingers pinch to zoom and drag to pan, tap selects",
+      sec_kpi: "Cargo Flow",
+      kpi_in: "Stored / sim-hour",
+      kpi_out: "Dispatched / sim-hour",
+      kpi_dwell: "Avg rack dwell",
+      kpi_queue: "Rail platform queue",
+      kpi_util: "Rack occupancy, last 10 sim-minutes",
+      kpi_util_empty: "Occupancy history appears after the first 20 sim-seconds.",
+      sec_map: "Yard Map",
+      map_hint: "Click a dot to follow, ground to move",
+      map_loading: "Map loads with the 3D engine.",
     },
     id: {
       loading_title: "Memuat Engine 3D Pelabuhan & Gudang",
@@ -158,8 +170,45 @@
       help_space_v: "Jeda atau lanjutkan simulasi",
       help_cams_v: "Pindah sudut preset kamera secara cepat",
       help_drawer_v: "Buka atau lipat panel Telemetri Yard",
+      help_touch_k: "Sentuh",
+      help_touch_v: "Satu jari memutar, dua jari cubit untuk zoom dan geser, ketuk untuk memilih",
+      sec_kpi: "Alur Kargo",
+      kpi_in: "Masuk rak / jam sim",
+      kpi_out: "Keluar / jam sim",
+      kpi_dwell: "Rata-rata lama di rak",
+      kpi_queue: "Antrean peron kereta",
+      kpi_util: "Okupansi rak, 10 menit sim terakhir",
+      kpi_util_empty: "Riwayat okupansi muncul setelah 20 detik sim pertama.",
+      sec_map: "Peta Yard",
+      map_hint: "Klik titik untuk mengikuti, area untuk pindah",
+      map_loading: "Peta dimuat bersama engine 3D.",
     },
   };
+
+  // Indonesian renderings of the engine's English log templates; unmatched lines stay as-is
+  const LOG_ID = [
+    [/^(\S+) picked (\S+) \(Pallet #(\d+)\) from flatbed truck$/, "$1 mengambil $2 (Palet #$3) dari truk bak"],
+    [/^(\S+) stored (\S+) \(Pallet #(\d+)\) into (\S+)$/, "$1 menyimpan $2 (Palet #$3) ke rak $4"],
+    [/^(\S+) landed (\S+) from (\S+) on the quay$/, "$1 menurunkan $2 dari $3 ke dermaga"],
+    [/^(\S+) pulled (\S+) from warehouse racks -> (.+)$/, "$1 mengambil $2 dari rak gudang -> $3"],
+    [/^(\S+) delivered (\S+) to (.+)$/, "$1 mengantar $2 ke $3"],
+    [/^(\S+) loaded (\S+) from (.+) -> (.+)$/, "$1 memuat $2 dari $3 -> $4"],
+    [/^Racks full: (\S+) dispatching stored pallet to free space$/, "Rak penuh: $1 mengeluarkan palet agar ada slot kosong"],
+    [/^(\S+) dispatched Outbound shipment #(\d+) at BAY-01$/, "$1 mengirim muatan keluar #$2 di BAY-01"],
+    [/^(\S+) pulled Pallet #(\d+) from (\S+) for Outbound$/, "$1 menarik Palet #$2 dari $3 untuk dikirim"],
+    [/^RMG-01 loaded (\S+) onto (\S+) Flatcar #(\d+)$/, "RMG-01 memuat $1 ke gerbong datar #$3 $2"],
+    [/^(\S+) docked at Berth 1 with container manifest$/, "$1 bersandar di Dermaga 1 membawa manifest kontainer"],
+    [/^(\S+) transferred container #(\d+) from (\S+) to Quay$/, "$1 memindahkan kontainer #$2 dari $3 ke dermaga"],
+    [/^TRK-(\d+) fully unloaded, closing flatbed gates$/, "TRK-$1 selesai dibongkar, menutup pintu bak"],
+  ];
+
+  function translateLog(text) {
+    if (currentLang !== "id") return text;
+    for (const [re, tpl] of LOG_ID) {
+      if (re.test(text)) return text.replace(re, tpl);
+    }
+    return text;
+  }
 
   // Optional status phrase translation when ID is active
   const STATUS_ID = {
@@ -203,6 +252,7 @@
     "Transit -> Assembly Plant": "Menuju Pabrik Produksi",
     "Delivering to Factory": "Bongkar di Pabrik",
     "Hauling Container East": "Bawa Kontainer ke Timur",
+    "Waiting for Warehouse Stock": "Menunggu Stok Gudang",
     "Approaching HQ / East Rd": "Melintas Jalan Timur / HQ",
     "Turning South Ring": "Belok Jalan Lingkar Selatan",
     "Customs Check at HQ": "Pemeriksaan Bea Cukai HQ",
@@ -382,6 +432,9 @@
 
     latestManifest = snap.manifest_items || [];
     renderManifestLedger();
+    renderKpi(snap.kpi);
+    latestUnits = snap.units || [];
+    renderMinimap();
 
     const logs = snap.logs || [];
     latestLogs = logs;
@@ -404,7 +457,7 @@
         t.textContent = entry.time;
         const m = document.createElement("span");
         m.className = "log-msg";
-        m.textContent = entry.message;
+        m.textContent = translateLog(entry.message);
         li.append(t, m);
         listEl.appendChild(li);
       }
@@ -413,6 +466,159 @@
     // Update 3D Click-Picked Object Floating Info Card
     latestSelection = snap.selected_object || null;
     renderSelectionCard();
+  }
+
+  function formatDwell(secs) {
+    if (!secs) return "-";
+    const m = Math.floor(secs / 60);
+    const s = Math.round(secs % 60);
+    return m > 0 ? `${m}m ${String(s).padStart(2, "0")}s` : `${s}s`;
+  }
+
+  function renderKpi(kpi) {
+    if (!kpi) return;
+    setText("kpi-in", kpi.inbound_per_hour.toFixed(0));
+    setText("kpi-out", kpi.outbound_per_hour.toFixed(0));
+    setText("kpi-dwell", formatDwell(kpi.avg_dwell_secs));
+    setText("kpi-queue", String(kpi.rail_platform_queue));
+
+    const hist = kpi.util_history || [];
+    if (!changed("util", [currentLang, hist])) return;
+    const empty = $("kpi-util-empty");
+    const svg = $("kpi-util-svg");
+    if (hist.length < 2) {
+      empty.hidden = false;
+      svg.hidden = true;
+      setText("kpi-util-now", "");
+      return;
+    }
+    empty.hidden = true;
+    svg.hidden = false;
+    const w = 240;
+    const h = 40;
+    const step = w / (hist.length - 1);
+    const pts = hist.map((v, i) => `${(i * step).toFixed(1)},${(h - (v / 100) * h).toFixed(1)}`);
+    $("kpi-util-line").setAttribute("points", pts.join(" "));
+    $("kpi-util-area").setAttribute("points", `0,${h} ${pts.join(" ")} ${w},${h}`);
+    const last = hist[hist.length - 1];
+    svg.setAttribute("aria-label", `${I18N[currentLang].kpi_util}: ${last}%`);
+    setText("kpi-util-now", `${last}%`);
+  }
+
+  // ---- Minimap: top-down yard with live unit dots; bounds mirror the camera pan clamp
+  const MAP_BOUNDS = { minX: -125, maxX: 125, minZ: -65, maxZ: 110 };
+  let latestUnits = [];
+  let mapLayout = null;
+  let followId = null;
+
+  function mapToWorld(px, py, w, h) {
+    return {
+      x: MAP_BOUNDS.minX + (px / w) * (MAP_BOUNDS.maxX - MAP_BOUNDS.minX),
+      z: MAP_BOUNDS.minZ + (py / h) * (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ),
+    };
+  }
+
+  function worldToMap(x, z, w, h) {
+    return {
+      x: ((x - MAP_BOUNDS.minX) / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX)) * w,
+      y: ((z - MAP_BOUNDS.minZ) / (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ)) * h,
+    };
+  }
+
+  function ensureLayout() {
+    if (mapLayout) return true;
+    const wasm = getWasm();
+    if (!wasm || typeof wasm.sim_layout_json !== "function") return false;
+    try {
+      mapLayout = JSON.parse(wasm.sim_layout_json());
+    } catch (_) {
+      mapLayout = [];
+    }
+    $("map-loading").hidden = true;
+    $("minimap").hidden = false;
+    return true;
+  }
+
+  function renderMinimap() {
+    if (!ensureLayout()) return;
+    const canvas = $("minimap");
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (!w || !h) return; // drawer collapsed
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const css = getComputedStyle(document.documentElement);
+    const col = (name) => css.getPropertyValue(name).trim();
+
+    ctx.fillStyle = col("--bg-subtle");
+    ctx.fillRect(0, 0, w, h);
+    // Harbour water north of the quay wall
+    const quay = worldToMap(0, -10, w, h).y;
+    ctx.fillStyle = col("--accent-blue-soft");
+    ctx.fillRect(0, 0, w, quay);
+
+    ctx.strokeStyle = col("--border-strong");
+    ctx.fillStyle = col("--border-color");
+    ctx.lineWidth = 1;
+    for (const b of mapLayout) {
+      const a = worldToMap(b.x - b.half_x, b.z - b.half_z, w, h);
+      const c = worldToMap(b.x + b.half_x, b.z + b.half_z, w, h);
+      ctx.fillRect(a.x, a.y, c.x - a.x, c.y - a.y);
+      ctx.strokeRect(a.x + 0.5, a.y + 0.5, c.x - a.x - 1, c.y - a.y - 1);
+    }
+
+    for (const u of latestUnits) {
+      const p = worldToMap(u.x, u.z, w, h);
+      const isFollow = u.id === followId;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, isFollow ? 4.5 : 3, 0, Math.PI * 2);
+      ctx.fillStyle = col("--accent-blue");
+      ctx.fill();
+      if (isFollow) {
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = col("--text-primary");
+        ctx.stroke();
+      }
+    }
+  }
+
+  function onMinimapClick(ev) {
+    const canvas = $("minimap");
+    const rect = canvas.getBoundingClientRect();
+    const px = ev.clientX - rect.left;
+    const py = ev.clientY - rect.top;
+    const wasm = getWasm();
+    if (!wasm) return;
+    // Nearest unit within 9px wins; otherwise move the camera to that ground point
+    let best = null;
+    let bestD = 9;
+    for (const u of latestUnits) {
+      const p = worldToMap(u.x, u.z, rect.width, rect.height);
+      const d = Math.hypot(p.x - px, p.y - py);
+      if (d < bestD) {
+        bestD = d;
+        best = u;
+      }
+    }
+    // The camera leaves its preset either way, so no preset button should stay lit
+    document.querySelectorAll("[data-cam]").forEach((b) => {
+      b.classList.remove("is-active");
+      b.setAttribute("aria-pressed", "false");
+    });
+    if (best && typeof wasm.sim_follow_vehicle === "function") {
+      followId = best.id;
+      wasm.sim_follow_vehicle(best.id);
+    } else if (typeof wasm.sim_focus_point === "function") {
+      followId = null;
+      const pt = mapToWorld(px, py, rect.width, rect.height);
+      wasm.sim_focus_point(pt.x, pt.z);
+    }
+    renderMinimap();
   }
 
   function buildManifestRow(item) {
@@ -641,6 +847,8 @@
 
     // Export CSV Log & Manifest CSV
     $("btn-export-csv").addEventListener("click", exportLogsCsv);
+    $("minimap").addEventListener("click", onMinimapClick);
+    window.addEventListener("resize", renderMinimap);
     $("btn-export-manifest").addEventListener("click", exportManifestCsv);
 
     // Manifest Category Filter Chips

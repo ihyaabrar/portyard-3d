@@ -28,6 +28,13 @@ pub fn drain_commands() -> Vec<SimCommand> {
     }
 }
 
+#[derive(Serialize, Clone)]
+pub struct UnitPosition {
+    pub id: String,
+    pub x: f32,
+    pub z: f32,
+}
+
 #[derive(Serialize)]
 pub struct TelemetrySnapshot {
     pub paused: bool,
@@ -62,6 +69,7 @@ pub struct TelemetrySnapshot {
     pub manifest_items: Vec<CargoManifestItem>,
     pub logs: Vec<LogEntry>,
     pub kpi: KpiSnapshot,
+    pub units: Vec<UnitPosition>,
 }
 
 impl TelemetrySnapshot {
@@ -103,6 +111,7 @@ impl TelemetrySnapshot {
             manifest_items: manifest.recent_items(24),
             logs: tel.logs.clone(),
             kpi: tel.kpi(),
+            units: Vec::new(),
         }
     }
 }
@@ -154,11 +163,24 @@ fn publish_telemetry_to_dom(
     config: Res<SimConfig>,
     telemetry: Res<SimTelemetry>,
     manifest: Res<ManifestRegistry>,
+    units_q: Query<(&crate::vehicles::VehicleTag, &GlobalTransform)>,
 ) {
     if !timer.0.tick(time.delta()).just_finished() {
         return;
     }
-    let snap = TelemetrySnapshot::from_state(&config, &telemetry, &manifest);
+    let mut snap = TelemetrySnapshot::from_state(&config, &telemetry, &manifest);
+    snap.units = units_q
+        .iter()
+        .map(|(tag, gtf)| {
+            let p = gtf.translation();
+            // Round to decimetres: the minimap needs no more, and the JSON stays small
+            UnitPosition {
+                id: tag.id.clone(),
+                x: (p.x * 10.0).round() / 10.0,
+                z: (p.z * 10.0).round() / 10.0,
+            }
+        })
+        .collect();
     if let Ok(json) = serde_json::to_string(&snap) {
         if let Some(win) = web_sys::window() {
             if let Some(doc) = win.document() {
@@ -225,6 +247,19 @@ pub fn sim_set_camera(preset: String) {
 #[wasm_bindgen]
 pub fn sim_follow_vehicle(vehicle_id: String) {
     push_command(SimCommand::FollowVehicle(vehicle_id));
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn sim_focus_point(x: f32, z: f32) {
+    push_command(SimCommand::FocusPoint(x, z));
+}
+
+/// Static building footprints as JSON, read once by the minimap.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn sim_layout_json() -> String {
+    serde_json::to_string(&crate::picking::layout_boxes()).unwrap_or_else(|_| "[]".into())
 }
 
 #[cfg(target_arch = "wasm32")]

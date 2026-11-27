@@ -63,6 +63,11 @@ select {
   font-family: inherit;
 }
 
+/* SVG ignores the hidden attribute unless told; keeps Play/Pause icons exclusive */
+svg[hidden] {
+  display: none;
+}
+
 button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
@@ -87,6 +92,8 @@ canvas:focus-visible {
   display: block;
   width: 100%;
   height: 100%;
+  /* Let Bevy receive raw touches for orbit/pinch instead of the browser scrolling or zooming */
+  touch-action: none;
 }
 
 /* Loading & Error State Overlays (R-27) */
@@ -463,6 +470,51 @@ canvas:focus-visible {
 .metric-label {
   font-size: 0.72rem;
   color: var(--text-secondary);
+}
+
+/* KPI grid: four cells read better as 2x2 than a 3-column row with an orphan */
+.metric-row-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.util-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.util-svg {
+  width: 100%;
+  height: 40px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.util-svg[hidden],
+.minimap[hidden] {
+  display: none;
+}
+
+.util-area {
+  fill: var(--accent-blue-soft);
+}
+
+.util-line {
+  fill: none;
+  stroke: var(--accent-blue);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.minimap {
+  display: block;
+  width: 100%;
+  aspect-ratio: 250 / 175;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  cursor: crosshair;
+  touch-action: manipulation;
 }
 
 /* Fleet List */
@@ -901,6 +953,12 @@ kbd {
   .btn-icon {
     width: 44px;
     height: 44px;
+  }
+
+  .zone-btn,
+  .filter-chip,
+  .btn-mini {
+    min-height: 44px;
   }
 
   .ops-drawer {
