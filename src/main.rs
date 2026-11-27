@@ -1,0 +1,44 @@
+mod bridge;
+mod camera;
+mod cargo;
+mod environment;
+mod manifest;
+mod physics;
+mod picking;
+mod simulation;
+mod vehicles;
+
+use bevy::prelude::*;
+use bridge::BridgePlugin;
+use camera::CameraControlPlugin;
+use environment::EnvironmentPlugin;
+use manifest::ManifestRegistry;
+use physics::PhysicsPlugin;
+use picking::PickingPlugin;
+use simulation::SimulationPlugin;
+use vehicles::VehiclesPlugin;
+
+fn main() {
+    App::new()
+        .init_resource::<ManifestRegistry>()
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "PORTYARD 3D - Port, Rail & Warehouse Logistics Simulation".into(),
+                canvas: Some("#sim-canvas".into()),
+                fit_canvas_to_parent: true,
+                prevent_default_event_handling: false,
+                ..default()
+            }),
+            ..default()
+        }))
+        .add_plugins((
+            PhysicsPlugin,
+            SimulationPlugin,
+            EnvironmentPlugin,
+            VehiclesPlugin,
+            CameraControlPlugin,
+            PickingPlugin,
+            BridgePlugin,
+        ))
+        .run();
+}

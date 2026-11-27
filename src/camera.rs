@@ -1,0 +1,261 @@
+use bevy::input::mouse::{MouseMotion, MouseScrollUnit, MouseWheel};
+use std::f32::consts::{PI, TAU};
+use bevy::prelude::*;
+use crate::simulation::{CameraPreset, LightingMode, SimConfig};
+use crate::vehicles::VehicleTag;
+
+pub struct CameraControlPlugin;
+
+impl Plugin for CameraControlPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Startup, spawn_orbit_camera).add_systems(
+            Update,
+            (apply_camera_presets, update_orbit_camera, update_horizon_fog),
+        );
+    }
+}
+
+#[derive(Component)]
+pub struct OrbitCamera {
+    pub focus: Vec3,
+    pub target_focus: Vec3,
+    pub yaw: f32,
+    pub target_yaw: f32,
+    pub pitch: f32,
+    pub target_pitch: f32,
+    pub radius: f32,
+    pub target_radius: f32,
+}
+
+impl Default for OrbitCamera {
+    fn default() -> Self {
+        Self {
+            focus: Vec3::new(0.0, 3.0, 6.0),
+            target_focus: Vec3::new(0.0, 3.0, 6.0),
+            yaw: 0.62,
+            target_yaw: 0.62,
+            pitch: 0.54,
+            target_pitch: 0.54,
+            radius: 56.0,
+            target_radius: 56.0,
+        }
+    }
+}
+
+fn spawn_orbit_camera(mut commands: Commands) {
+    let cam = OrbitCamera::default();
+    let tf = compute_camera_transform(&cam);
+    commands.spawn((
+        Camera3d::default(),
+        DistanceFog {
+            color: Color::srgb(0.82, 0.91, 0.99),
+            falloff: FogFalloff::Linear {
+                start: 135.0,
+                end: 320.0,
+            },
+            ..default()
+        },
+        cam,
+        tf,
+    ));
+}
+
+fn update_horizon_fog(config: Res<SimConfig>, mut fog_q: Query<&mut DistanceFog>) {
+    if !config.is_changed() {
+        return;
+    }
+    let Ok(mut fog) = fog_q.single_mut() else {
+        return;
+    };
+    fog.color = match config.lighting {
+        LightingMode::Day => Color::srgb(0.82, 0.91, 0.99),
+        LightingMode::Sunset => Color::srgb(0.95, 0.78, 0.66),
+        LightingMode::Night => Color::srgb(0.05, 0.10, 0.18),
+    };
+}
+
+fn compute_camera_transform(cam: &OrbitCamera) -> Transform {
+    let rot = Quat::from_euler(EulerRot::YXZ, cam.yaw, -cam.pitch, 0.0);
+    let offset = rot * Vec3::new(0.0, 0.0, cam.radius);
+    Transform::from_translation(cam.focus + offset).looking_at(cam.focus, Vec3::Y)
+}
+
+fn apply_camera_presets(
+    mut config: ResMut<SimConfig>,
+    mut cam_q: Query<&mut OrbitCamera>,
+    vehicle_q: Query<(&VehicleTag, &GlobalTransform)>,
+) {
+    let Ok(mut cam) = cam_q.single_mut() else {
+        return;
+    };
+
+    // Continuous follow if follow_target is active
+    if let Some(ref target_id) = config.follow_target {
+        for (tag, gtf) in &vehicle_q {
+            if &tag.id == target_id {
+                let p = gtf.translation();
+                cam.target_focus = Vec3::new(p.x, p.y + 1.8, p.z);
+                if config.camera_snap_requested {
+                    match target_id.as_str() {
+                        "SHIP-01" | "TRAIN-01" => {
+                            cam.target_yaw = 0.68;
+                            cam.target_pitch = 0.42;
+                            cam.target_radius = 32.0;
+                        }
+                        "STS-01" | "STS-02" | "RMG-01" => {
+                            cam.target_yaw = 0.82;
+                            cam.target_pitch = 0.36;
+                            cam.target_radius = 22.0;
+                        }
+                        "TRK-ACTIVE" | "REEFER-01" | "TANKER-01" | "RAIL-TRK-01" => {
+                            cam.target_yaw = 0.52;
+                            cam.target_pitch = 0.40;
+                            cam.target_radius = 14.5;
+                        }
+                        _ => {
+                            cam.target_yaw = 0.55;
+                            cam.target_pitch = 0.48;
+                            cam.target_radius = 10.5;
+                        }
+                    }
+                    config.camera_snap_requested = false;
+                }
+                return;
+            }
+        }
+    }
+
+    if !config.camera_snap_requested {
+        return;
+    }
+    config.camera_snap_requested = false;
+
+    match config.camera_preset {
+        CameraPreset::Overview => {
+            cam.target_focus = Vec3::new(0.0, 3.0, 6.0);
+            cam.target_yaw = 0.62;
+            cam.target_pitch = 0.54;
+            cam.target_radius = 56.0;
+        }
+        CameraPreset::PortShip => {
+            cam.target_focus = Vec3::new(2.0, 4.0, -14.0);
+            cam.target_yaw = 0.72;
+            cam.target_pitch = 0.36;
+            cam.target_radius = 34.0;
+        }
+        CameraPreset::LoadingBay => {
+            cam.target_focus = Vec3::new(-1.2, 1.5, 4.0);
+            cam.target_yaw = 0.48;
+            cam.target_pitch = 0.46;
+            cam.target_radius = 14.5;
+        }
+        CameraPreset::WarehouseRacks => {
+            cam.target_focus = Vec3::new(0.0, 2.2, 14.5);
+            cam.target_yaw = 0.42;
+            cam.target_pitch = 0.52;
+            cam.target_radius = 18.5;
+        }
+        CameraPreset::ControlTower => {
+            cam.target_focus = Vec3::new(46.0, 10.0, -2.0);
+            cam.target_yaw = 0.68;
+            cam.target_pitch = 0.34;
+            cam.target_radius = 28.0;
+        }
+        CameraPreset::AssemblyPlant => {
+            cam.target_focus = Vec3::new(-46.0, 5.0, 17.5);
+            cam.target_yaw = -0.58;
+            cam.target_pitch = 0.42;
+            cam.target_radius = 34.0;
+        }
+        CameraPreset::ColdStorage => {
+            cam.target_focus = Vec3::new(42.0, 4.0, 17.5);
+            cam.target_yaw = 0.52;
+            cam.target_pitch = 0.44;
+            cam.target_radius = 28.0;
+        }
+        CameraPreset::HqOffice => {
+            cam.target_focus = Vec3::new(42.0, 5.5, 45.0);
+            cam.target_yaw = 0.46;
+            cam.target_pitch = 0.38;
+            cam.target_radius = 30.0;
+        }
+        CameraPreset::FuelSolar => {
+            cam.target_focus = Vec3::new(-42.0, 3.0, 46.0);
+            cam.target_yaw = -0.48;
+            cam.target_pitch = 0.44;
+            cam.target_radius = 28.0;
+        }
+        CameraPreset::RailStation => {
+            cam.target_focus = Vec3::new(0.0, 3.5, 78.0);
+            cam.target_yaw = 0.55;
+            cam.target_pitch = 0.42;
+            cam.target_radius = 38.0;
+        }
+        CameraPreset::OilTerminal => {
+            cam.target_focus = Vec3::new(-30.0, 2.5, 62.0);
+            cam.target_yaw = -0.46;
+            cam.target_pitch = 0.44;
+            cam.target_radius = 26.0;
+        }
+        CameraPreset::FollowForklift | CameraPreset::FollowTruck | CameraPreset::Free => {}
+    }
+}
+
+fn update_orbit_camera(
+    time: Res<Time>,
+    mut config: ResMut<SimConfig>,
+    mouse_buttons: Res<ButtonInput<MouseButton>>,
+    mut motion_reader: MessageReader<MouseMotion>,
+    mut wheel_reader: MessageReader<MouseWheel>,
+    mut cam_q: Query<(&mut OrbitCamera, &mut Transform)>,
+) {
+    let Ok((mut cam, mut tf)) = cam_q.single_mut() else {
+        return;
+    };
+
+    let mut delta = Vec2::ZERO;
+    for ev in motion_reader.read() {
+        delta += ev.delta;
+    }
+
+    // Normalise to "zoom metres": line wheels send ~1 per notch, trackpads send pixels
+    let mut scroll = 0.0_f32;
+    for ev in wheel_reader.read() {
+        scroll += match ev.unit {
+            MouseScrollUnit::Line => ev.y * 2.4,
+            MouseScrollUnit::Pixel => ev.y * 0.025,
+        };
+    }
+
+    if mouse_buttons.pressed(MouseButton::Left) && delta.length_squared() > 0.0 {
+        cam.target_yaw -= delta.x * 0.0065;
+        cam.target_pitch = (cam.target_pitch + delta.y * 0.0055).clamp(0.14, 1.42);
+    }
+
+    if mouse_buttons.pressed(MouseButton::Right) && delta.length_squared() > 0.0 {
+        // Detach follow target when user manually pans
+        config.follow_target = None;
+        config.camera_preset = CameraPreset::Free;
+        let yaw_rot = Quat::from_rotation_y(cam.yaw);
+        let right = yaw_rot * Vec3::X;
+        let forward = yaw_rot * Vec3::Z;
+        let pan_scale = cam.radius * 0.0018;
+        cam.target_focus += (-right * delta.x - forward * delta.y) * pan_scale;
+        cam.target_focus.x = cam.target_focus.x.clamp(-125.0, 125.0);
+        cam.target_focus.z = cam.target_focus.z.clamp(-65.0, 110.0);
+    }
+
+    if scroll.abs() > 0.001 {
+        cam.target_radius = (cam.target_radius - scroll).clamp(7.0, 175.0);
+    }
+
+    let lerp_t = (time.delta_secs() * 8.0).min(1.0);
+    cam.focus = cam.focus.lerp(cam.target_focus, lerp_t);
+    // Take the short way round so presets don't unwind every orbit the user made
+    let yaw_delta = (cam.target_yaw - cam.yaw + PI).rem_euclid(TAU) - PI;
+    cam.yaw += yaw_delta * lerp_t;
+    cam.pitch += (cam.target_pitch - cam.pitch) * lerp_t;
+    cam.radius += (cam.target_radius - cam.radius) * lerp_t;
+
+    *tf = compute_camera_transform(&cam);
+}

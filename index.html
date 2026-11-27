@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PORTYARD 3D | Port & Warehouse Logistics Simulation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link data-trunk rel="css" href="web/styles.css" />
+  <link data-trunk rel="copy-file" href="web/ui.js" />
+  <link data-trunk rel="rust" href="Cargo.toml" data-wasm-opt="s" />
+</head>
+<body>
+  <!-- Hidden Rust <-> JS telemetry bridge node -->
+  <div id="sim-bridge" hidden data-ready="false" data-telemetry=""></div>
+
+  <!-- Full-viewport 3D WebGL2 canvas container -->
+  <main class="viewport-stage" aria-label="3D Port and Warehouse Simulation">
+    <canvas id="sim-canvas" tabindex="0" aria-label="Interactive 3D logistics yard canvas"></canvas>
+
+    <!-- Loading Overlay (R-27) -->
+    <div id="loading-overlay" class="state-overlay" role="status" aria-live="polite">
+      <div class="state-card">
+        <div class="state-mark" aria-hidden="true">
+          <span class="state-bar"></span>
+        </div>
+        <h1 class="state-title" data-i18n="loading_title">Initializing 3D Port & Warehouse Engine</h1>
+        <p id="loading-detail" class="state-desc" data-i18n="loading_wasm">
+          Loading Rust WebAssembly module and building 3D port, cargo ship, trucks, and warehouse racks.
+        </p>
+      </div>
+    </div>
+
+    <!-- Error Overlay (R-27) -->
+    <div id="error-overlay" class="state-overlay" role="alert" hidden>
+      <div class="state-card state-card-error">
+        <h2 class="state-title" data-i18n="error_title">WebGL2 Required</h2>
+        <p id="error-detail" class="state-desc" data-i18n="error_webgl">
+          This browser could not initialize WebGL2 for the Rust 3D engine. Enable hardware acceleration or open in Chrome, Edge, or Firefox.
+        </p>
+        <button type="button" id="btn-retry" class="btn btn-primary" data-i18n="retry_btn">
+          Reload Simulation
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Top Operation Bar -->
+  <header class="top-bar">
+    <div class="brand-group">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M3 17h18M5 17V9l7-4 7 4v8M9 17v-5h6v5" />
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1 class="brand-name">PORTYARD 3D</h1>
+        <span id="sim-status-pill" class="status-tag status-running">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="sim-status-label" data-i18n="status_running">Running</span>
+        </span>
+      </div>
+    </div>
+
+    <div class="top-controls">
+      <!-- Lighting Switcher -->
+      <div class="segmented-group" role="group" aria-label="Scene lighting">
+        <button type="button" class="seg-btn is-active" data-lighting="day" aria-pressed="true" data-i18n="light_day">
+          Day
+        </button>
+        <button type="button" class="seg-btn" data-lighting="sunset" aria-pressed="false" data-i18n="light_sunset">
+          Sunset
+        </button>
+        <button type="button" class="seg-btn" data-lighting="night" aria-pressed="false" data-i18n="light_night">
+          Night
+        </button>
+      </div>
+
+      <!-- Bilingual Switcher (EN primary / ID) -->
+      <div class="segmented-group" role="group" aria-label="Interface language">
+        <button type="button" class="seg-btn is-active" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" class="seg-btn" data-lang="id" aria-pressed="false">ID</button>
+      </div>
+
+      <!-- Inspector Drawer Toggle -->
+      <button
+        type="button"
+        id="btn-toggle-drawer"
+        class="btn btn-surface"
+        aria-expanded="true"
+        aria-controls="ops-drawer"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <path d="M15 4v16" />
+        </svg>
+        <span data-i18n="btn_inspector">Inspector</span>
+      </button>
+
+      <!-- Help Modal Trigger -->
+      <button
+        type="button"
+        id="btn-help"
+        class="btn btn-icon"
+        aria-label="Controls and shortcuts"
+        aria-haspopup="dialog"
+      >
+        <span aria-hidden="true">?</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Right Collapsible Operations Drawer (Inspector) -->
+  <aside id="ops-drawer" class="ops-drawer" aria-label="Yard Operations Inspector">
+    <div class="drawer-header">
+      <h2 class="drawer-title" data-i18n="drawer_title">Yard Telemetry</h2>
+      <div class="drawer-meta">
+        <span class="mono-clock" id="sim-clock">00:00</span>
+        <button type="button" id="btn-close-drawer" class="btn btn-icon btn-close-mobile" aria-label="Close inspector">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="drawer-body">
+      <!-- Live Capacity Summary -->
+      <section class="panel-section" aria-labelledby="sec-capacity">
+        <div class="section-head">
+          <h3 id="sec-capacity" class="section-label" data-i18n="sec_capacity">Warehouse Storage</h3>
+          <span class="mono-value" id="rack-ratio">0 / 24</span>
+        </div>
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="24" aria-valuenow="0" id="rack-progress-bar">
+          <div class="progress-fill" id="rack-progress-fill" style="width: 0%"></div>
+        </div>
+        <div class="metric-row">
+          <div class="metric-cell">
+            <span class="metric-label" data-i18n="metric_on_truck">On Truck</span>
+            <span class="mono-value" id="metric-on-truck">0</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label" data-i18n="metric_trucks_done">Trucks Done</span>
+            <span class="mono-value" id="metric-trucks-done">0</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label" data-i18n="metric_containers">Containers</span>
+            <span class="mono-value" id="metric-containers">0</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label" data-i18n="metric_ships_done">Ships Done</span>
+            <span class="mono-value" id="metric-ships-done">0</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label" data-i18n="metric_trains_sent">Trains Sent</span>
+            <span class="mono-value" id="metric-trains-sent">0</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label" data-i18n="metric_outbound">Outbound</span>
+            <span class="mono-value" id="metric-outbound">0</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Active Fleet & Port Facilities (Click to focus camera) -->
+      <section class="panel-section" aria-labelledby="sec-fleet">
+        <div class="section-head">
+          <h3 id="sec-fleet" class="section-label" data-i18n="sec_fleet">Active Fleet & Berth</h3>
+          <span class="section-hint" data-i18n="hint_click_follow">Click to follow</span>
+        </div>
+        <ul class="fleet-list">
+          <li>
+            <button type="button" class="fleet-item" data-follow="SHIP-01">
+              <span class="fleet-code" id="code-ship">SHIP-01</span>
+              <span class="fleet-name" data-i18n="unit_ship">Cargo Ship</span>
+              <span class="fleet-status" id="status-ship">Sailing into Berth 1</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="fleet-item" data-follow="TRAIN-01">
+              <span class="fleet-code" id="code-train">TRAIN-01</span>
+              <span class="fleet-name" data-i18n="unit_train">Freight Train</span>
+              <span class="fleet-status" id="status-train">Arriving at Rail Station</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="fleet-item" data-follow="STS-01">
+              <span class="fleet-code">STS-01</span>
+              <span class="fleet-name" data-i18n="unit_crane">Port STS Crane 01</span>
+              <span class="fleet-status" id="status-crane">Trolley -> Ship</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="fleet-item" data-follow="STS-02">
+              <span class="fleet-code">STS-02</span>
+              <span class="fleet-name" data-i18n="unit_crane2">Port STS Crane 02</span>
+              <span class="fleet-status" id="status-crane2">Trolley -> Quay Yard</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="fleet-item" data-follow="RMG-01">
+              <span class="fleet-code">RMG-01</span>
+              <span class="fleet-name" data-i18n="unit_rmg">Rail Gantry Crane</span>
+              <span class="fleet-status" id="status-rmg">Trolley -> Truck Lane</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="fleet-item" data-follow="TRK-ACTIVE">
+              <span class="fleet-code" id="code-truck">TRK-01</span>
+              <span class="fleet-name" data-i18n="unit_truck">Port Flatbed Truck</span>
+              <span class="fleet-status" id="status-truck">Approaching BAY-01</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="fleet-item" data-follow="FL-01">
+              <span class="fleet-code">FL-01</span>
+              <span class="fleet-name" data-i18n="unit_fl1">Forklift 01</span>
+              <span class="fleet-status" id="status-fl1">Standby / Ready</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="fleet-item" data-follow="FL-02">
+              <span class="fleet-code">FL-02</span>
+              <span class="fleet-name" data-i18n="unit_fl2">Forklift 02</span>
+              <span class="fleet-status" id="status-fl2">Standby / Ready</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="fleet-item" data-follow="RAIL-TRK-01">
+              <span class="fleet-code">RAIL-1</span>
+              <span class="fleet-name" data-i18n="unit_shuttle">Inventory -> Rail Truck</span>
+              <span class="fleet-status" id="status-shuttle">Loading from Inventory</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="fleet-item" data-follow="TANKER-01">
+              <span class="fleet-code">TANK-1</span>
+              <span class="fleet-name" data-i18n="unit_tanker">Oil Tanker Truck</span>
+              <span class="fleet-status" id="status-tanker">Entering Fuel Depot</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="fleet-item" data-follow="REEFER-01">
+              <span class="fleet-code">REEF-1</span>
+              <span class="fleet-name" data-i18n="unit_reefer">Cold-Chain Reefer</span>
+              <span class="fleet-status" id="status-reefer">Heading to Cold Storage</span>
+            </button>
+          </li>
+        </ul>
+      </section>
+
+      <!-- Industrial Building Districts Quick Jump -->
+      <section class="panel-section" aria-labelledby="sec-zones">
+        <div class="section-head">
+          <h3 id="sec-zones" class="section-label" data-i18n="sec_zones">Industrial Zones</h3>
+        </div>
+        <div class="zone-grid">
+          <button type="button" class="zone-btn" data-cam="rail_station" data-i18n="zone_rail">Rail Station</button>
+          <button type="button" class="zone-btn" data-cam="oil_terminal" data-i18n="zone_oil">Oil Terminal</button>
+          <button type="button" class="zone-btn" data-cam="control_tower" data-i18n="zone_tower">Control Tower</button>
+          <button type="button" class="zone-btn" data-cam="assembly_plant" data-i18n="zone_plant">Factory & Silos</button>
+          <button type="button" class="zone-btn" data-cam="cold_storage" data-i18n="zone_cold">Cold Storage</button>
+          <button type="button" class="zone-btn" data-cam="hq_office" data-i18n="zone_hq">HQ Office</button>
+          <button type="button" class="zone-btn" data-cam="fuel_solar" data-i18n="zone_fuel">Fuel & Solar</button>
+        </div>
+      </section>
+
+      <!-- Live Cargo Manifest Ledger -->
+      <section class="panel-section" aria-labelledby="sec-manifest">
+        <div class="section-head">
+          <h3 id="sec-manifest" class="section-label" data-i18n="sec_manifest">Cargo Manifest</h3>
+          <div class="manifest-filters" role="group" aria-label="Filter manifest category">
+            <button type="button" class="filter-chip is-active" data-mfilter="all" data-i18n="flt_all">All</button>
+            <button type="button" class="filter-chip" data-mfilter="container" data-i18n="flt_cnt">Cnt</button>
+            <button type="button" class="filter-chip" data-mfilter="pallet" data-i18n="flt_plt">Plt</button>
+            <button type="button" class="filter-chip" data-mfilter="oil" data-i18n="flt_oil">Oil</button>
+            <button type="button" id="btn-export-manifest" class="btn-mini" data-i18n="btn_export_manifest">CSV</button>
+          </div>
+        </div>
+        <div id="manifest-empty" class="empty-state" data-i18n="manifest_empty">
+          Manifest records will populate as ships, trucks, and trains exchange cargo.
+        </div>
+        <ul id="manifest-list" class="manifest-list" hidden></ul>
+      </section>
+
+      <!-- Live Operations Feed (with honest empty state & CSV export) -->
+      <section class="panel-section panel-section-log" aria-labelledby="sec-log">
+        <div class="section-head">
+          <h3 id="sec-log" class="section-label" data-i18n="sec_log">Live Activity Log</h3>
+          <button type="button" id="btn-export-csv" class="btn-mini" data-i18n="btn_export_csv">
+            Export CSV
+          </button>
+        </div>
+        <div id="log-empty" class="empty-state" data-i18n="log_empty">
+          Waiting for first vehicle dispatch event from the 3D engine.
+        </div>
+        <ol id="log-list" class="log-list" hidden></ol>
+      </section>
+    </div>
+  </aside>
+
+  <!-- 3D Click-Picked Object Floating Info Card (Physics + Onboard Cargo Manifest!) -->
+  <section id="pick-card" class="pick-card" aria-label="Selected 3D Object Details" hidden>
+    <div class="pick-header">
+      <span id="pick-code" class="fleet-code">BLDG</span>
+      <button type="button" id="btn-close-pick" class="btn btn-icon btn-icon-sm" aria-label="Close object details">
+        <span aria-hidden="true">&times;</span>
+      </button>
+    </div>
+    <h3 id="pick-title" class="pick-title">Object</h3>
+    <p id="pick-desc" class="pick-desc"></p>
+    <div id="pick-physics" class="pick-physics" hidden>
+      <span id="pick-speed" class="mono-clock">0.0 km/h</span>
+      <span id="pick-phys-state" class="pick-phys-label">Stationary</span>
+    </div>
+    <div id="pick-cargo-wrap" class="pick-cargo-wrap" hidden>
+      <div class="pick-cargo-head" data-i18n="pick_cargo_head">Cargo Manifest Onboard / Item</div>
+      <ul id="pick-cargo-list" class="pick-cargo-list"></ul>
+    </div>
+    <div class="pick-actions">
+      <button type="button" id="btn-focus-pick" class="btn btn-primary" data-i18n="btn_focus_object">
+        Focus Camera
+      </button>
+    </div>
+  </section>
+
+  <!-- Bottom Simulation Control Dock -->
+  <nav class="bottom-dock" aria-label="Simulation and camera controls">
+    <!-- Playback & Speed -->
+    <div class="dock-group">
+      <button type="button" id="btn-play-pause" class="btn btn-primary" aria-pressed="false">
+        <svg id="icon-pause" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <rect x="6" y="4" width="4" height="16" />
+          <rect x="14" y="4" width="4" height="16" />
+        </svg>
+        <svg id="icon-play" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden>
+          <polygon points="6,4 20,12 6,20" />
+        </svg>
+        <span id="label-play-pause" data-i18n="btn_pause">Pause</span>
+      </button>
+
+      <div class="segmented-group" role="group" aria-label="Simulation speed">
+        <button type="button" class="seg-btn" data-speed="0.5" aria-pressed="false">0.5x</button>
+        <button type="button" class="seg-btn is-active" data-speed="1" aria-pressed="true">1x</button>
+        <button type="button" class="seg-btn" data-speed="2" aria-pressed="false">2x</button>
+        <button type="button" class="seg-btn" data-speed="4" aria-pressed="false">4x</button>
+      </div>
+    </div>
+
+    <!-- 6 Camera Presets -->
+    <div class="dock-group dock-cameras" role="group" aria-label="Camera views">
+      <button type="button" class="cam-btn is-active" data-cam="overview" aria-pressed="true" data-i18n="cam_overview">
+        Overview
+      </button>
+      <button type="button" class="cam-btn" data-cam="port_ship" aria-pressed="false" data-i18n="cam_ship">
+        Port & Ship
+      </button>
+      <button type="button" class="cam-btn" data-cam="loading_bay" aria-pressed="false" data-i18n="cam_bay">
+        Loading Bay
+      </button>
+      <button type="button" class="cam-btn" data-cam="warehouse_racks" aria-pressed="false" data-i18n="cam_racks">
+        Warehouse
+      </button>
+      <button type="button" class="cam-btn" data-cam="follow_forklift" aria-pressed="false" data-i18n="cam_forklift">
+        Forklift
+      </button>
+      <button type="button" class="cam-btn" data-cam="follow_truck" aria-pressed="false" data-i18n="cam_truck">
+        Truck
+      </button>
+    </div>
+
+    <!-- Yard Operation Mode & Actions -->
+    <div class="dock-group">
+      <div class="segmented-group" role="group" aria-label="Warehouse operation mode">
+        <button type="button" class="seg-btn is-active" data-opmode="inbound" aria-pressed="true" data-i18n="mode_inbound">
+          Inbound
+        </button>
+        <button type="button" class="seg-btn" data-opmode="outbound" aria-pressed="false" data-i18n="mode_outbound">
+          Outbound
+        </button>
+      </div>
+      <button type="button" id="btn-spawn-truck" class="btn btn-surface" data-i18n="btn_spawn_truck">
+        Dispatch Truck
+      </button>
+      <button type="button" id="btn-clear-racks" class="btn btn-surface" data-i18n="btn_clear_racks">
+        Clear Racks
+      </button>
+      <button type="button" id="btn-reset-yard" class="btn btn-surface" data-i18n="btn_reset">
+        Reset
+      </button>
+    </div>
+  </nav>
+
+  <!-- Help & Shortcuts Modal Dialog -->
+  <div id="help-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="help-title" class="modal-title" data-i18n="help_title">3D Controls & Shortcuts</h2>
+        <button type="button" id="btn-close-help" class="btn btn-icon" aria-label="Close help">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <dl class="shortcut-list">
+          <div class="shortcut-row">
+            <dt data-i18n="help_orbit_k">Left Drag</dt>
+            <dd data-i18n="help_orbit_v">Orbit 3D camera around yard</dd>
+          </div>
+          <div class="shortcut-row">
+            <dt data-i18n="help_pan_k">Right Drag</dt>
+            <dd data-i18n="help_pan_v">Pan camera across port and warehouse</dd>
+          </div>
+          <div class="shortcut-row">
+            <dt data-i18n="help_zoom_k">Scroll Wheel</dt>
+            <dd data-i18n="help_zoom_v">Zoom in or out</dd>
+          </div>
+          <div class="shortcut-row">
+            <dt><kbd>Space</kbd></dt>
+            <dd data-i18n="help_space_v">Pause or resume simulation</dd>
+          </div>
+          <div class="shortcut-row">
+            <dt><kbd>1</kbd> - <kbd>6</kbd></dt>
+            <dd data-i18n="help_cams_v">Switch camera presets instantly</dd>
+          </div>
+          <div class="shortcut-row">
+            <dt><kbd>I</kbd></dt>
+            <dd data-i18n="help_drawer_v">Toggle Yard Telemetry Inspector</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="ui.js"></script>
+</body>
+</html>

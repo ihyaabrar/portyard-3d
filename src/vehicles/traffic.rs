@@ -1,0 +1,486 @@
+use bevy::prelude::*;
+use std::f32::consts::FRAC_PI_2;
+use crate::manifest::{CargoCategory, ManifestRegistry};
+use crate::physics::{drive_with_physics, SpatialVehicleCache, VehiclePhysics};
+use crate::simulation::{SimConfig, SimTelemetry};
+use crate::vehicles::VehicleTag;
+
+#[derive(Clone, Debug)]
+pub struct RouteStop {
+    pub pos: Vec3,
+    pub dwell_secs: f32,
+    pub status_label: &'static str,
+    pub manifest_event: Option<(&'static str, CargoCategory, &'static str, &'static str)>,
+}
+
+#[derive(Component)]
+pub struct YardTrafficVehicle {
+    pub code: String,
+    pub speed: f32,
+    pub stops: Vec<RouteStop>,
+    pub current_idx: usize,
+    pub dwell_timer: f32,
+    pub cargo_code: Option<String>,
+}
+
+pub fn spawn_yard_traffic(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let white_clean = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.98, 0.99, 1.0),
+        perceptual_roughness: 0.28,
+        metallic: 0.15,
+        ..default()
+    });
+    let maritime_blue = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.02, 0.42, 0.68),
+        perceptual_roughness: 0.32,
+        metallic: 0.35,
+        ..default()
+    });
+    let sky_blue = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.14, 0.64, 0.90),
+        perceptual_roughness: 0.32,
+        metallic: 0.25,
+        ..default()
+    });
+    let safety_amber = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.95, 0.64, 0.08),
+        perceptual_roughness: 0.38,
+        ..default()
+    });
+    let silver_steel = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.84, 0.88, 0.92),
+        metallic: 0.78,
+        perceptual_roughness: 0.25,
+        ..default()
+    });
+    let chassis_dark = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.16, 0.20, 0.25),
+        perceptual_roughness: 0.75,
+        ..default()
+    });
+    let glass_dark = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.09, 0.20, 0.33),
+        perceptual_roughness: 0.08,
+        metallic: 0.5,
+        ..default()
+    });
+    let headlight_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(1.0, 0.98, 0.88),
+        emissive: LinearRgba::new(2.0, 1.9, 1.4, 1.0),
+        ..default()
+    });
+
+    // =========================================================================
+    // 1. REEFER-01: Cold-Chain Box Truck (Cold Storage <-> South Dispatch)
+    // =========================================================================
+    let reefer_stops = vec![
+        RouteStop {
+            pos: Vec3::new(25.4, 0.0, 29.6),
+            dwell_secs: 0.0,
+            status_label: "Heading to Cold Storage",
+            manifest_event: None,
+        },
+        RouteStop {
+            pos: Vec3::new(25.4, 0.0, 8.4),
+            dwell_secs: 0.0,
+            status_label: "Approaching Cold Storage",
+            manifest_event: None,
+        },
+        RouteStop {
+            pos: Vec3::new(39.0, 0.0, 8.4),
+            dwell_secs: 3.5,
+            status_label: "Loading at Cold Storage",
+            manifest_event: Some(("load", CargoCategory::Pallet, "COLD STORAGE", "SOUTH DISPATCH")),
+        },
+        RouteStop {
+            pos: Vec3::new(25.4, 0.0, 8.4),
+            dwell_secs: 0.0,
+            status_label: "Transit -> South Warehouse",
+            manifest_event: None,
+        },
+        RouteStop {
+            pos: Vec3::new(25.4, 0.0, 29.6),
+            dwell_secs: 0.0,
+            status_label: "Transit -> South Warehouse",
+            manifest_event: None,
+        },
+        RouteStop {
+            pos: Vec3::new(4.0, 0.0, 29.6),
+            dwell_secs: 3.0,
+            status_label: "Delivering South Dispatch",
+            manifest_event: Some(("drop", CargoCategory::Pallet, "COLD STORAGE", "SOUTH DISPATCH")),
+        },
+    ];
+
+    commands
+        .spawn((
+            YardTrafficVehicle {
+                code: "REEFER-01".into(),
+                speed: 7.2,
+                stops: reefer_stops,
+                current_idx: 1,
+                dwell_timer: 0.0,
+                cargo_code: None,
+            },
+            VehiclePhysics::truck("REEFER-01", 7.2),
+            VehicleTag {
+                id: "REEFER-01".into(),
+            },
+            Transform::from_xyz(25.4, 0.0, 29.6),
+            Visibility::default(),
+        ))
+        .with_children(|v| {
+            spawn_chassis_and_wheels(v, &mut meshes, &chassis_dark, &silver_steel);
+            v.spawn((
+                Mesh3d(meshes.add(Cuboid::new(2.1, 2.0, 1.85))),
+                MeshMaterial3d(white_clean.clone()),
+                Transform::from_xyz(0.0, 1.75, 2.3),
+            ));
+            v.spawn((
+                Mesh3d(meshes.add(Cuboid::new(1.9, 0.85, 0.14))),
+                MeshMaterial3d(glass_dark.clone()),
+                Transform::from_xyz(0.0, 2.15, 3.22),
+            ));
+            v.spawn((
+                Mesh3d(meshes.add(Cuboid::new(2.3, 2.45, 4.7))),
+                MeshMaterial3d(white_clean.clone()),
+                Transform::from_xyz(0.0, 2.18, -1.15),
+            ));
+            v.spawn((
+                Mesh3d(meshes.add(Cuboid::new(2.34, 0.36, 4.74))),
+                MeshMaterial3d(sky_blue.clone()),
+                Transform::from_xyz(0.0, 2.65, -1.15),
+            ));
+            v.spawn((
+                Mesh3d(meshes.add(Cuboid::new(1.3, 0.72, 0.55))),
+                MeshMaterial3d(silver_steel.clone()),
+                Transform::from_xyz(0.0, 2.95, 1.32),
+            ));
+            spawn_front_headlights(v, &mut meshes, &headlight_mat, 3.25);
+        });
+
+    // =========================================================================
+    // 2. TANKER-01: Oil & Liquid Fuel Tanker (Fuel Depot -> Rail Oil Arm -> Factory)
+    // =========================================================================
+    let tanker_stops = vec![
+        RouteStop {
+            pos: Vec3::new(-25.4, 0.0, 42.5),
+            dwell_secs: 0.0,
+            status_label: "Entering Fuel Depot",
+            manifest_event: None,
+        },
+        RouteStop {
+            pos: Vec3::new(-35.5, 0.0, 42.5),
+            dwell_secs: 3.5,
+            status_label: "Filling Oil at Fuel Depot",
+            manifest_event: Some(("load", CargoCategory::OilDrum, "FUEL & OIL DEPOT", "RAIL OIL TANK CAR")),
+        },
+        RouteStop {
+            pos: Vec3::new(-25.4, 0.0, 42.5),
+            dwell_secs: 0.0,
+            status_label: "Hauling Oil -> Rail Station",
+            manifest_event: None,
+        },
+        RouteStop {
+            pos: Vec3::new(-25.4, 0.0, 68.5),
+            dwell_secs: 3.5,
+            status_label: "Pumping Oil to Rail Arm",
+            manifest_event: Some(("drop", CargoCategory::OilDrum, "FUEL & OIL DEPOT", "RAIL OIL TANK CAR")),
+        },
+        RouteStop {
+            pos: Vec3::new(-25.4, 0.0, 17.5),
+            dwell_secs: 3.0,
+            status_label: "Delivering Oil to Factory",
+            manifest_event: None,
+        },
+    ];
+
+    commands
+        .spawn((
+            YardTrafficVehicle {
+                code: "TANKER-01".into(),
+                speed: 6.4,
+                stops: tanker_stops,
+                current_idx: 1,
+                dwell_timer: 0.0,
+                cargo_code: None,
+            },
+            VehiclePhysics::truck("TANKER-01", 6.4),
+            VehicleTag {
+                id: "TANKER-01".into(),
+            },
+            Transform::from_xyz(-25.4, 0.0, 42.5),
+            Visibility::default(),
+        ))
+        .with_children(|v| {
+            spawn_chassis_and_wheels(v, &mut meshes, &chassis_dark, &silver_steel);
+            v.spawn((
+                Mesh3d(meshes.add(Cuboid::new(2.1, 2.0, 1.85))),
+                MeshMaterial3d(maritime_blue.clone()),
+                Transform::from_xyz(0.0, 1.75, 2.3),
+            ));
+            v.spawn((
+                Mesh3d(meshes.add(Cuboid::new(1.9, 0.85, 0.14))),
+                MeshMaterial3d(glass_dark.clone()),
+                Transform::from_xyz(0.0, 2.15, 3.22),
+            ));
+            v.spawn((
+                Mesh3d(meshes.add(Cylinder::new(1.05, 4.75))),
+                MeshMaterial3d(silver_steel.clone()),
+                Transform::from_xyz(0.0, 1.98, -1.15)
+                    .with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
+            ));
+            v.spawn((
+                Mesh3d(meshes.add(Cylinder::new(1.09, 0.72))),
+                MeshMaterial3d(safety_amber.clone()),
+                Transform::from_xyz(0.0, 1.98, -1.15)
+                    .with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
+            ));
+            spawn_front_headlights(v, &mut meshes, &headlight_mat, 3.25);
+        });
+
+    // =========================================================================
+    // 3. RAIL-TRK-01: Inventory -> Intermodal Rail Station Cargo Shuttle!
+    // =========================================================================
+    let rail_trk_stops = vec![
+        RouteStop {
+            pos: Vec3::new(14.0, 0.0, 6.2),
+            dwell_secs: 3.5,
+            status_label: "Loading from Warehouse Inventory",
+            manifest_event: Some(("load", CargoCategory::Pallet, "WAREHOUSE INVENTORY", "RAIL STATION RMG-01")),
+        },
+        RouteStop {
+            pos: Vec3::new(22.6, 0.0, 6.2),
+            dwell_secs: 0.0,
+            status_label: "Exiting Warehouse -> East Rd",
+            manifest_event: None,
+        },
+        RouteStop {
+            pos: Vec3::new(22.6, 0.0, 67.2),
+            dwell_secs: 0.0,
+            status_label: "Heading to Rail Station",
+            manifest_event: None,
+        },
+        RouteStop {
+            pos: Vec3::new(4.0, 0.0, 67.2),
+            dwell_secs: 4.0,
+            status_label: "Unloading at Rail Crane RMG-01",
+            manifest_event: Some(("drop", CargoCategory::Pallet, "WAREHOUSE INVENTORY", "RAIL STATION RMG-01")),
+        },
+        RouteStop {
+            pos: Vec3::new(-22.6, 0.0, 67.2),
+            dwell_secs: 0.0,
+            status_label: "Returning via West Ave",
+            manifest_event: None,
+        },
+        RouteStop {
+            pos: Vec3::new(-22.6, 0.0, 32.4),
+            dwell_secs: 0.0,
+            status_label: "Returning to Warehouse",
+            manifest_event: None,
+        },
+        RouteStop {
+            pos: Vec3::new(22.6, 0.0, 32.4),
+            dwell_secs: 0.0,
+            status_label: "Approaching Warehouse Bay",
+            manifest_event: None,
+        },
+        RouteStop {
+            pos: Vec3::new(22.6, 0.0, 6.2),
+            dwell_secs: 0.0,
+            status_label: "Docking Warehouse Outbound",
+            manifest_event: None,
+        },
+    ];
+
+    commands
+        .spawn((
+            YardTrafficVehicle {
+                code: "RAIL-TRK-01".into(),
+                speed: 7.8,
+                stops: rail_trk_stops,
+                current_idx: 1,
+                dwell_timer: 0.0,
+                cargo_code: None,
+            },
+            VehiclePhysics::truck("RAIL-TRK-01", 7.8),
+            VehicleTag {
+                id: "RAIL-TRK-01".into(),
+            },
+            Transform::from_xyz(14.0, 0.0, 6.2),
+            Visibility::default(),
+        ))
+        .with_children(|v| {
+            spawn_chassis_and_wheels(v, &mut meshes, &chassis_dark, &silver_steel);
+            v.spawn((
+                Mesh3d(meshes.add(Cuboid::new(1.98, 1.98, 1.7))),
+                MeshMaterial3d(white_clean),
+                Transform::from_xyz(0.0, 1.74, 2.35),
+            ));
+            v.spawn((
+                Mesh3d(meshes.add(Cuboid::new(1.80, 0.82, 0.14))),
+                MeshMaterial3d(glass_dark),
+                Transform::from_xyz(0.0, 2.12, 3.20),
+            ));
+            // Container cargo box with amber rail-intermodal band
+            v.spawn((
+                Mesh3d(meshes.add(Cuboid::new(2.22, 2.15, 4.75))),
+                MeshMaterial3d(maritime_blue),
+                Transform::from_xyz(0.0, 2.02, -1.15),
+            ));
+            v.spawn((
+                Mesh3d(meshes.add(Cuboid::new(2.26, 0.28, 4.78))),
+                MeshMaterial3d(safety_amber),
+                Transform::from_xyz(0.0, 2.55, -1.15),
+            ));
+            spawn_front_headlights(v, &mut meshes, &headlight_mat, 3.24);
+        });
+}
+
+fn spawn_chassis_and_wheels(
+    parent: &mut ChildSpawnerCommands,
+    meshes: &mut ResMut<Assets<Mesh>>,
+    chassis_dark: &Handle<StandardMaterial>,
+    rim_mat: &Handle<StandardMaterial>,
+) {
+    parent.spawn((
+        Mesh3d(meshes.add(Cuboid::new(1.95, 0.34, 6.7))),
+        MeshMaterial3d(chassis_dark.clone()),
+        Transform::from_xyz(0.0, 0.66, -0.1),
+    ));
+    let tire_mesh = meshes.add(Cylinder::new(0.45, 0.32));
+    let rim_mesh = meshes.add(Cylinder::new(0.22, 0.34));
+    for wz in [2.15_f32, -1.45, -2.55] {
+        for wx in [-1.10_f32, 1.10] {
+            parent.spawn((
+                Mesh3d(tire_mesh.clone()),
+                MeshMaterial3d(chassis_dark.clone()),
+                Transform::from_xyz(wx, 0.45, wz)
+                    .with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
+            ));
+            parent.spawn((
+                Mesh3d(rim_mesh.clone()),
+                MeshMaterial3d(rim_mat.clone()),
+                Transform::from_xyz(wx, 0.45, wz)
+                    .with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
+            ));
+        }
+    }
+}
+
+fn spawn_front_headlights(
+    parent: &mut ChildSpawnerCommands,
+    meshes: &mut ResMut<Assets<Mesh>>,
+    headlight_mat: &Handle<StandardMaterial>,
+    z_front: f32,
+) {
+    let hl = meshes.add(Cuboid::new(0.32, 0.20, 0.10));
+    for hx in [-0.75_f32, 0.75] {
+        parent.spawn((
+            Mesh3d(hl.clone()),
+            MeshMaterial3d(headlight_mat.clone()),
+            Transform::from_xyz(hx, 1.05, z_front),
+        ));
+    }
+}
+
+pub fn update_yard_traffic(
+    time: Res<Time>,
+    config: Res<SimConfig>,
+    cache: Res<SpatialVehicleCache>,
+    mut telemetry: ResMut<SimTelemetry>,
+    mut manifest: ResMut<ManifestRegistry>,
+    mut query: Query<(Entity, &mut YardTrafficVehicle, &mut VehiclePhysics, &mut Transform)>,
+) {
+    if config.paused {
+        return;
+    }
+    let dt = time.delta_secs() * config.speed;
+
+    for (entity, mut vehicle, mut phys, mut tf) in &mut query {
+        if vehicle.stops.is_empty() {
+            continue;
+        }
+        let idx = vehicle.current_idx % vehicle.stops.len();
+        let target_pos = vehicle.stops[idx].pos;
+        let status_label = vehicle.stops[idx].status_label;
+        let dwell = vehicle.stops[idx].dwell_secs;
+        let event_info = vehicle.stops[idx].manifest_event;
+
+        if vehicle.dwell_timer > 0.0 {
+            phys.speed = 0.0;
+            phys.yield_reason = None;
+            vehicle.dwell_timer -= dt;
+            if vehicle.dwell_timer <= 0.0 {
+                vehicle.current_idx = (idx + 1) % vehicle.stops.len();
+            }
+        } else {
+            let arrived = drive_with_physics(
+                entity,
+                &mut tf,
+                &mut phys,
+                target_pos,
+                vehicle.speed,
+                dt,
+                true,
+                &cache,
+            );
+            if arrived {
+                if let Some((action, cat, origin, dest)) = event_info {
+                    if action == "load" {
+                        let code = manifest.register_item(
+                            cat,
+                            origin,
+                            dest,
+                            &vehicle.code,
+                            format!("In Transit on {}", vehicle.code),
+                            telemetry.sim_seconds,
+                        );
+                        telemetry.push_log(format!(
+                            "{} loaded {} from {} -> {}",
+                            vehicle.code, code, origin, dest
+                        ));
+                        vehicle.cargo_code = Some(code);
+                    } else if action == "drop" {
+                        if let Some(code) = vehicle.cargo_code.take() {
+                            manifest.update_item(
+                                &code,
+                                dest,
+                                None,
+                                format!("Delivered to {}", dest).as_str(),
+                                telemetry.sim_seconds,
+                            );
+                            telemetry.push_log(format!(
+                                "{} delivered {} to {}",
+                                vehicle.code, code, dest
+                            ));
+                        }
+                    }
+                }
+
+                if dwell > 0.0 {
+                    vehicle.dwell_timer = dwell;
+                } else {
+                    vehicle.current_idx = (idx + 1) % vehicle.stops.len();
+                }
+            }
+        }
+
+        let live_text = if let Some(ref blocker) = phys.yield_reason {
+            format!("Yielding -> {}", blocker)
+        } else {
+            status_label.into()
+        };
+
+        match vehicle.code.as_str() {
+            "REEFER-01" => telemetry.reefer_status = live_text,
+            "TANKER-01" => telemetry.tanker_status = live_text,
+            "RAIL-TRK-01" => telemetry.shuttle_status = live_text,
+            _ => {}
+        }
+    }
+}
