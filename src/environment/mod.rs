@@ -210,7 +210,7 @@ fn update_lighting_mode(
     mut clear_color: ResMut<ClearColor>,
     mut ambient: ResMut<GlobalAmbientLight>,
     mut sun_q: Query<(&mut DirectionalLight, &mut Transform), With<SunLight>>,
-    mut flood_q: Query<&mut PointLight, With<YardFloodLight>>,
+    mut flood_q: Query<(&mut PointLight, &mut Visibility), With<YardFloodLight>>,
     mut fog_q: Query<&mut DistanceFog>,
     mut bloom_q: Query<&mut Bloom>,
 ) {
@@ -237,8 +237,13 @@ fn update_lighting_mode(
         tf.translation = tf.translation.lerp(goal.translation, t);
         tf.rotation = tf.rotation.slerp(goal.rotation, t);
     }
-    for mut flood in &mut flood_q {
+    for (mut flood, mut vis) in &mut flood_q {
         flood.intensity += (target.flood_intensity - flood.intensity) * t;
+        // A dark light still fills WebGL2's small clusterable-object list; hide it so it is skipped
+        let want = if flood.intensity < 1.0 { Visibility::Hidden } else { Visibility::Inherited };
+        if *vis != want {
+            *vis = want;
+        }
     }
     for mut fog in &mut fog_q {
         fog.color = mix_color(fog.color, target.sky, t);

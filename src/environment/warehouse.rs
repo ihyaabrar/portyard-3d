@@ -298,7 +298,8 @@ pub fn spawn_warehouse(
                     PointLight {
                         color: Color::srgb(0.92, 0.96, 1.0),
                         intensity: 0.0,
-                        range: 46.0,
+                        // 32m reaches the neighbouring pole without overflowing WebGL2 light clusters
+                        range: 32.0,
                         shadow_maps_enabled: false,
                         ..default()
                     },
