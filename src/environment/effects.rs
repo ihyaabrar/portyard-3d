@@ -98,7 +98,7 @@ pub fn animate_atmospheric_effects(
     if config.paused {
         return;
     }
-    let dt = time.delta_secs() * config.speed;
+    let dt = time.delta_secs();
 
     let train_info = train_q.single().ok();
 

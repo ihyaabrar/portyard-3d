@@ -4,7 +4,8 @@ use std::sync::{Mutex, OnceLock};
 use crate::manifest::{CargoManifestItem, ManifestRegistry};
 use crate::picking::SelectedObjectInfo;
 use crate::simulation::{
-    CameraPreset, LightingMode, LogEntry, OperationMode, SimCommand, SimConfig, SimTelemetry,
+    CameraPreset, KpiSnapshot, LightingMode, LogEntry, OperationMode, SimCommand, SimConfig,
+    SimTelemetry,
 };
 
 static COMMAND_QUEUE: OnceLock<Mutex<Vec<SimCommand>>> = OnceLock::new();
@@ -60,6 +61,7 @@ pub struct TelemetrySnapshot {
     pub shuttle_status: String,
     pub manifest_items: Vec<CargoManifestItem>,
     pub logs: Vec<LogEntry>,
+    pub kpi: KpiSnapshot,
 }
 
 impl TelemetrySnapshot {
@@ -100,6 +102,7 @@ impl TelemetrySnapshot {
             shuttle_status: tel.shuttle_status.clone(),
             manifest_items: manifest.recent_items(24),
             logs: tel.logs.clone(),
+            kpi: tel.kpi(),
         }
     }
 }
@@ -145,7 +148,8 @@ fn signal_wasm_ready() {
 
 #[cfg(target_arch = "wasm32")]
 fn publish_telemetry_to_dom(
-    time: Res<Time>,
+    // Real time so telemetry keeps flowing while the simulation is paused
+    time: Res<Time<Real>>,
     mut timer: ResMut<BridgeTimer>,
     config: Res<SimConfig>,
     telemetry: Res<SimTelemetry>,

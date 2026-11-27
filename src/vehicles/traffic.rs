@@ -1,5 +1,7 @@
 use bevy::prelude::*;
 use std::f32::consts::FRAC_PI_2;
+use crate::cargo::CargoPallet;
+use crate::environment::racks::RackRegistry;
 use crate::manifest::{CargoCategory, ManifestRegistry};
 use crate::physics::{drive_with_physics, SpatialVehicleCache, VehiclePhysics};
 use crate::simulation::{SimConfig, SimTelemetry};
@@ -389,6 +391,9 @@ fn spawn_front_headlights(
 }
 
 pub fn update_yard_traffic(
+    mut commands: Commands,
+    mut registry: ResMut<RackRegistry>,
+    pallet_q: Query<&CargoPallet>,
     time: Res<Time>,
     config: Res<SimConfig>,
     cache: Res<SpatialVehicleCache>,
@@ -399,7 +404,7 @@ pub fn update_yard_traffic(
     if config.paused {
         return;
     }
-    let dt = time.delta_secs() * config.speed;
+    let dt = time.delta_secs();
 
     for (entity, mut vehicle, mut phys, mut tf) in &mut query {
         if vehicle.stops.is_empty() {
@@ -411,6 +416,7 @@ pub fn update_yard_traffic(
         let dwell = vehicle.stops[idx].dwell_secs;
         let event_info = vehicle.stops[idx].manifest_event;
 
+        let mut waiting_for_stock = false;
         if vehicle.dwell_timer > 0.0 {
             phys.speed = 0.0;
             phys.yield_reason = None;
@@ -431,7 +437,33 @@ pub fn update_yard_traffic(
             );
             if arrived {
                 if let Some((action, cat, origin, dest)) = event_info {
-                    if action == "load" {
+                    if action == "load" && origin == "WAREHOUSE INVENTORY" {
+                        // Pull a real pallet out of the racks; wait at the bay while inventory is empty
+                        match registry.reserve_next_occupied() {
+                            Some((slot, pent)) => {
+                                registry.release_slot(slot);
+                                let code = pallet_q
+                                    .get(pent)
+                                    .map(|p| p.manifest_code.clone())
+                                    .unwrap_or_default();
+                                commands.entity(pent).despawn();
+                                telemetry.record_removed(&code);
+                                manifest.update_item(
+                                    &code,
+                                    &vehicle.code,
+                                    Some(dest),
+                                    &format!("In Transit on {}", vehicle.code),
+                                    telemetry.sim_seconds,
+                                );
+                                telemetry.push_log(format!(
+                                    "{} pulled {} from warehouse racks -> {}",
+                                    vehicle.code, code, dest
+                                ));
+                                vehicle.cargo_code = Some(code);
+                            }
+                            None => waiting_for_stock = true,
+                        }
+                    } else if action == "load" {
                         let code = manifest.register_item(
                             cat,
                             origin,
@@ -454,6 +486,10 @@ pub fn update_yard_traffic(
                                 format!("Delivered to {}", dest).as_str(),
                                 telemetry.sim_seconds,
                             );
+                            if origin == "WAREHOUSE INVENTORY" {
+                                // Staged for RMG-01 to load onto the next freight train
+                                telemetry.rail_platform.push(code.clone());
+                            }
                             telemetry.push_log(format!(
                                 "{} delivered {} to {}",
                                 vehicle.code, code, dest
@@ -462,7 +498,9 @@ pub fn update_yard_traffic(
                     }
                 }
 
-                if dwell > 0.0 {
+                if waiting_for_stock {
+                    // stay at the stop and retry next frame
+                } else if dwell > 0.0 {
                     vehicle.dwell_timer = dwell;
                 } else {
                     vehicle.current_idx = (idx + 1) % vehicle.stops.len();
@@ -470,7 +508,9 @@ pub fn update_yard_traffic(
             }
         }
 
-        let live_text = if let Some(ref blocker) = phys.yield_reason {
+        let live_text = if waiting_for_stock {
+            "Waiting for Warehouse Stock".to_string()
+        } else if let Some(ref blocker) = phys.yield_reason {
             format!("Yielding -> {}", blocker)
         } else {
             status_label.into()

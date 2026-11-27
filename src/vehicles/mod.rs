@@ -96,7 +96,7 @@ fn animate_amber_beacons(
     if config.paused {
         return;
     }
-    let t = time.elapsed_secs() * config.speed;
+    let t = time.elapsed_secs();
     for (beacon, mat_handle) in &beacon_q {
         if let Some(mut mat) = materials.get_mut(&mat_handle.0) {
             let pulse = ((t * 6.5 + beacon.phase).sin() * 0.5 + 0.5).powf(2.0);

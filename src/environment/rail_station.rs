@@ -370,7 +370,7 @@ pub fn animate_rmg_crane(
     if config.paused {
         return;
     }
-    let dt = time.delta_secs() * config.speed;
+    let dt = time.delta_secs();
     let Ok(mut rmg) = crane_q.single_mut() else {
         return;
     };

@@ -483,7 +483,7 @@ pub fn animate_port_structures(
     if config.paused {
         return;
     }
-    let dt = time.delta_secs() * config.speed;
+    let dt = time.delta_secs();
     for mut tf in &mut radar_q {
         tf.rotate_y(dt * 1.9);
     }

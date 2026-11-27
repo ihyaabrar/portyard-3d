@@ -202,7 +202,8 @@ fn apply_camera_presets(
 }
 
 fn update_orbit_camera(
-    time: Res<Time>,
+    // Real time: the camera must stay responsive while the simulation is paused
+    time: Res<Time<Real>>,
     mut config: ResMut<SimConfig>,
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     mut motion_reader: MessageReader<MouseMotion>,

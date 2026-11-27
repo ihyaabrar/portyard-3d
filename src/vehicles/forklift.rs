@@ -363,7 +363,7 @@ pub fn update_forklift_system(
     if config.paused {
         return;
     }
-    let dt = time.delta_secs() * config.speed;
+    let dt = time.delta_secs();
 
     let truck_ready = truck_q
         .single()
@@ -563,6 +563,7 @@ pub fn update_forklift_system(
                                 .remove::<ChildOf>()
                                 .insert(Transform::from_translation(slot_pos));
                             registry.mark_occupied(slot_idx, pent);
+                            telemetry.record_stored(&mcode);
                             telemetry.push_log(format!(
                                 "{} stored {} (Pallet #{}) into {}",
                                 fl.code, mcode, pid, slot_code
@@ -660,6 +661,7 @@ pub fn update_forklift_system(
                 if arrived {
                     if let Some(pent) = fl.target_pallet.take() {
                         if let Ok((_, p_comp, _)) = pallet_q.get(pent) {
+                            telemetry.record_removed(&p_comp.manifest_code);
                             manifest.update_item(
                                 &p_comp.manifest_code,
                                 "OUTBOUND",

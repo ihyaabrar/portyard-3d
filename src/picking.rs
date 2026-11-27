@@ -12,8 +12,23 @@ pub struct PickingPlugin;
 impl Plugin for PickingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PointerPressState>()
-            .add_systems(Update, handle_3d_click_picking);
+            .init_resource::<Selection>()
+            .add_systems(Update, (handle_3d_click_picking, refresh_selection).chain());
     }
+}
+
+/// What the user clicked. Kept as a handle so the info card is rebuilt live
+/// (speed, physics state, onboard cargo) instead of freezing at click time.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum SelectionTarget {
+    Pallet(Entity),
+    Vehicle(Entity),
+    Building(usize),
+}
+
+#[derive(Resource, Default)]
+pub struct Selection {
+    pub target: Option<SelectionTarget>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -242,25 +257,50 @@ fn describe_vehicle(id: &str) -> (&'static str, &'static str, &'static str, &'st
             "Truk tangki minyak menyalurkan BBM dari Depot Minyak ke lengan pengisian Gerbong Tangki Kereta.",
             Vec3::new(2.2, 2.2, 4.0),
         ),
-        _ => (
+        "RAIL-TRK-01" => (
             "Inventory-to-Rail Cargo Truck",
             "Truk Distribusi Stasiun (RAIL-TRK-01)",
             "Intermodal transfer truck hauling cargo from Warehouse Inventory down to Rail Station RMG-01.",
             "Truk distribusi mengangkut muatan dari Inventory Gudang ke Stasiun Kereta RMG-01.",
             Vec3::new(2.2, 2.2, 4.0),
         ),
+        _ => (
+            "Port Yard Unit",
+            "Unit Operasional Pelabuhan",
+            "Port yard unit tracked by the simulation.",
+            "Unit operasional pelabuhan yang dipantau simulasi.",
+            Vec3::new(2.0, 2.0, 2.0),
+        ),
     }
+}
+
+/// Ray vs box in the object's local frame, so rotated vehicles pick correctly.
+fn ray_obb_distance(
+    origin: Vec3,
+    dir: Vec3,
+    gtf: &GlobalTransform,
+    local_center: Vec3,
+    half: Vec3,
+) -> Option<f32> {
+    let inv = gtf.affine().inverse();
+    let o = inv.transform_point3(origin);
+    let d = inv.transform_vector3(dir);
+    let len = d.length();
+    if len < 1e-6 {
+        return None;
+    }
+    // Local distance rescaled so it compares with world-space hits
+    ray_aabb_distance(o, d / len, local_center, half).map(|t| t / len)
 }
 
 fn handle_3d_click_picking(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     windows: Query<&Window>,
     cam_q: Query<(&Camera, &GlobalTransform), With<OrbitCamera>>,
-    pallet_q: Query<(&CargoPallet, &GlobalTransform)>,
-    vehicle_q: Query<(&VehicleTag, &GlobalTransform, Option<&VehiclePhysics>)>,
-    manifest: Res<ManifestRegistry>,
+    pallet_q: Query<(Entity, &GlobalTransform), With<CargoPallet>>,
+    vehicle_q: Query<(Entity, &VehicleTag, &GlobalTransform)>,
     mut press_state: ResMut<PointerPressState>,
-    mut telemetry: ResMut<SimTelemetry>,
+    mut selection: ResMut<Selection>,
 ) {
     let Ok(window) = windows.single() else {
         return;
@@ -281,6 +321,7 @@ fn handle_3d_click_picking(
     let Some(start) = press_state.press_pos.take() else {
         return;
     };
+    // A drag is an orbit, not a click
     if start.distance(cursor) > 6.0 {
         return;
     }
@@ -291,54 +332,93 @@ fn handle_3d_click_picking(
     let Ok(ray) = camera.viewport_to_world(cam_gtf, cursor) else {
         return;
     };
+    selection.target = pick_target(ray.origin, *ray.direction, &pallet_q, &vehicle_q);
+}
 
+fn pick_target(
+    origin: Vec3,
+    dir: Vec3,
+    pallet_q: &Query<(Entity, &GlobalTransform), With<CargoPallet>>,
+    vehicle_q: &Query<(Entity, &VehicleTag, &GlobalTransform)>,
+) -> Option<SelectionTarget> {
     let mut best_dist = f32::INFINITY;
-    let mut best_hit: Option<SelectedObjectInfo> = None;
+    let mut best: Option<SelectionTarget> = None;
 
-    // 1. Test individual Cargo Pallets & Oil Drum Pallets first (finest granularity!)
-    for (pallet, gtf) in &pallet_q {
-        let center = gtf.translation() + Vec3::new(0.0, 0.55, 0.0);
-        if let Some(d) = ray_aabb_distance(ray.origin, *ray.direction, center, Vec3::splat(0.68)) {
-            if d < best_dist {
-                best_dist = d;
-                let item = manifest.find_by_code(&pallet.manifest_code);
-                let cargo_items = item.clone().into_iter().collect();
-                let title = item
-                    .as_ref()
-                    .map(|i| format!("{} ({})", i.cargo_name, i.code))
-                    .unwrap_or_else(|| format!("Pallet #{}", pallet.id));
-                best_hit = Some(SelectedObjectInfo {
-                    id: pallet.manifest_code.clone(),
-                    category: "cargo".into(),
-                    name_en: title.clone(),
-                    name_id: title,
-                    desc_en: "Tracked cargo unit in the PORTYARD intermodal supply chain.".into(),
-                    desc_id: "Unit muatan tercatat di rantai pasok intermodal PORTYARD.".into(),
-                    speed_kmh: None,
-                    physics_state: None,
-                    cargo_items,
-                    camera_preset: None,
-                    follow_id: None,
-                });
-            }
+    // Pallets first: finest granularity
+    for (ent, gtf) in pallet_q {
+        let hit = ray_obb_distance(origin, dir, gtf, Vec3::new(0.0, 0.55, 0.0), Vec3::splat(0.68));
+        if let Some(d) = hit.filter(|d| *d < best_dist) {
+            best_dist = d;
+            best = Some(SelectionTarget::Pallet(ent));
         }
     }
 
-    // 2. Test dynamic vehicles, ships, trains & cranes (with live speed, physics state & onboard manifest!)
-    for (tag, gtf, phys_opt) in &vehicle_q {
-        let (name_en, name_id, desc_en, desc_id, half) = describe_vehicle(&tag.id);
-        let center = gtf.translation() + Vec3::new(0.0, half.y * 0.65, 0.0);
-        if let Some(d) = ray_aabb_distance(ray.origin, *ray.direction, center, half) {
-            if d < best_dist {
-                best_dist = d;
-                let holder_key = match tag.id.as_str() {
-                    "TRK-ACTIVE" => telemetry.truck_label.as_str(),
-                    "SHIP-01" => telemetry.ship_label.as_str(),
-                    "TRAIN-01" => telemetry.train_label.as_str(),
-                    other => other,
-                };
-                let cargo_items = manifest.items_for_holder(holder_key);
-                let (speed_kmh, physics_state) = if let Some(p) = phys_opt {
+    for (ent, tag, gtf) in vehicle_q {
+        let half = describe_vehicle(&tag.id).4;
+        let hit = ray_obb_distance(origin, dir, gtf, Vec3::new(0.0, half.y * 0.65, 0.0), half);
+        if let Some(d) = hit.filter(|d| *d < best_dist) {
+            best_dist = d;
+            best = Some(SelectionTarget::Vehicle(ent));
+        }
+    }
+
+    for (idx, b) in BUILDING_BOXES.iter().enumerate() {
+        let hit = ray_aabb_distance(origin, dir, b.center, b.half_extents);
+        if let Some(d) = hit.filter(|d| *d < best_dist) {
+            best_dist = d;
+            best = Some(SelectionTarget::Building(idx));
+        }
+    }
+
+    best
+}
+
+/// Rebuilds the info card for the current selection every frame so live values stay fresh.
+fn refresh_selection(
+    mut selection: ResMut<Selection>,
+    pallet_q: Query<&CargoPallet>,
+    vehicle_q: Query<(&VehicleTag, Option<&VehiclePhysics>)>,
+    manifest: Res<ManifestRegistry>,
+    mut telemetry: ResMut<SimTelemetry>,
+) {
+    let Some(target) = selection.target else {
+        if telemetry.selected_object.is_some() {
+            telemetry.selected_object = None;
+        }
+        return;
+    };
+
+    let info = match target {
+        SelectionTarget::Pallet(ent) => pallet_q.get(ent).ok().map(|pallet| {
+            let item = manifest.find_by_code(&pallet.manifest_code);
+            let title = item
+                .as_ref()
+                .map(|i| format!("{} ({})", i.cargo_name, i.code))
+                .unwrap_or_else(|| format!("Pallet #{}", pallet.id));
+            SelectedObjectInfo {
+                id: pallet.manifest_code.clone(),
+                category: "cargo".into(),
+                name_en: title.clone(),
+                name_id: title,
+                desc_en: "Tracked cargo unit in the PORTYARD intermodal supply chain.".into(),
+                desc_id: "Unit muatan tercatat di rantai pasok intermodal PORTYARD.".into(),
+                speed_kmh: None,
+                physics_state: None,
+                cargo_items: item.into_iter().collect(),
+                camera_preset: None,
+                follow_id: None,
+            }
+        }),
+        SelectionTarget::Vehicle(ent) => vehicle_q.get(ent).ok().map(|(tag, phys_opt)| {
+            let (name_en, name_id, desc_en, desc_id, _) = describe_vehicle(&tag.id);
+            let holder_key = match tag.id.as_str() {
+                "TRK-ACTIVE" => telemetry.truck_label.clone(),
+                "SHIP-01" => telemetry.ship_label.clone(),
+                "TRAIN-01" => telemetry.train_label.clone(),
+                other => other.to_string(),
+            };
+            let (speed_kmh, physics_state) = match phys_opt {
+                Some(p) => {
                     let st = if let Some(ref b) = p.yield_reason {
                         format!("Anti-Collision Yield -> {}", b)
                     } else if p.speed > 0.2 {
@@ -347,48 +427,63 @@ fn handle_3d_click_picking(
                         "Stationary / Docked".into()
                     };
                     (Some((p.speed_kmh() * 10.0).round() / 10.0), Some(st))
-                } else {
-                    (None, None)
-                };
-
-                best_hit = Some(SelectedObjectInfo {
-                    id: holder_key.into(),
-                    category: "vehicle".into(),
-                    name_en: name_en.into(),
-                    name_id: name_id.into(),
-                    desc_en: desc_en.into(),
-                    desc_id: desc_id.into(),
-                    speed_kmh,
-                    physics_state,
-                    cargo_items,
-                    camera_preset: None,
-                    follow_id: Some(tag.id.clone()),
-                });
+                }
+                None => (None, None),
+            };
+            SelectedObjectInfo {
+                cargo_items: manifest.items_for_holder(&holder_key),
+                id: holder_key,
+                category: "vehicle".into(),
+                name_en: name_en.into(),
+                name_id: name_id.into(),
+                desc_en: desc_en.into(),
+                desc_id: desc_id.into(),
+                speed_kmh,
+                physics_state,
+                camera_preset: None,
+                follow_id: Some(tag.id.clone()),
             }
-        }
-    }
+        }),
+        SelectionTarget::Building(idx) => BUILDING_BOXES.get(idx).map(|b| SelectedObjectInfo {
+            id: b.id.into(),
+            category: "building".into(),
+            name_en: b.name_en.into(),
+            name_id: b.name_id.into(),
+            desc_en: b.desc_en.into(),
+            desc_id: b.desc_id.into(),
+            speed_kmh: None,
+            physics_state: None,
+            cargo_items: Vec::new(),
+            camera_preset: Some(b.preset.into()),
+            follow_id: None,
+        }),
+    };
 
-    // 3. Test static multi-function buildings (including Rail Station & Oil Terminal)
-    for b in BUILDING_BOXES {
-        if let Some(d) = ray_aabb_distance(ray.origin, *ray.direction, b.center, b.half_extents) {
-            if d < best_dist {
-                best_dist = d;
-                best_hit = Some(SelectedObjectInfo {
-                    id: b.id.into(),
-                    category: "building".into(),
-                    name_en: b.name_en.into(),
-                    name_id: b.name_id.into(),
-                    desc_en: b.desc_en.into(),
-                    desc_id: b.desc_id.into(),
-                    speed_kmh: None,
-                    physics_state: None,
-                    cargo_items: Vec::new(),
-                    camera_preset: Some(b.preset.into()),
-                    follow_id: None,
-                });
-            }
-        }
+    // Target despawned (pallet dispatched, etc.): drop the selection
+    if info.is_none() {
+        selection.target = None;
     }
+    telemetry.selected_object = info;
+}
 
-    telemetry.selected_object = best_hit;
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn obb_pick_follows_rotation() {
+        // 8m-long box along local X, rotated 90 degrees so it lies along world Z
+        let gtf = GlobalTransform::from(
+            Transform::from_xyz(10.0, 0.0, 0.0)
+                .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)),
+        );
+        let half = Vec3::new(4.0, 1.0, 1.0);
+        let down = Vec3::NEG_Y;
+        // 3m along world Z: inside the rotated box
+        assert!(ray_obb_distance(Vec3::new(10.0, 10.0, 3.0), down, &gtf, Vec3::ZERO, half).is_some());
+        // 3m along world X: outside (would hit if rotation were ignored)
+        assert!(ray_obb_distance(Vec3::new(13.0, 10.0, 0.0), down, &gtf, Vec3::ZERO, half).is_none());
+        let d = ray_obb_distance(Vec3::new(10.0, 10.0, 0.0), down, &gtf, Vec3::ZERO, half).unwrap();
+        assert!((d - 9.0).abs() < 1e-3);
+    }
 }

@@ -1,3 +1,6 @@
+// JS-facing commands and enum variants are only reached from wasm_bindgen exports.
+#![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+
 mod bridge;
 mod camera;
 mod cargo;

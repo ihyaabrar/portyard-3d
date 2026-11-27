@@ -438,7 +438,7 @@ pub fn animate_cargo_ship(
     if config.paused {
         return;
     }
-    let dt = time.delta_secs() * config.speed;
+    let dt = time.delta_secs();
     let t = time.elapsed_secs();
 
     for (mut ship, mut tf) in &mut ship_q {

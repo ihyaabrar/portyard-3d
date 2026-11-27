@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use crate::manifest::{CargoCategory, ManifestRegistry};
 use crate::simulation::{SimConfig, SimTelemetry};
 use crate::vehicles::VehicleTag;
 
@@ -323,6 +324,7 @@ pub fn animate_sts_crane(
     time: Res<Time>,
     config: Res<SimConfig>,
     mut telemetry: ResMut<SimTelemetry>,
+    mut manifest: ResMut<ManifestRegistry>,
     mut crane_q: Query<&mut StsCrane>,
     mut tf_q: Query<&mut Transform>,
     mut vis_q: Query<&mut Visibility>,
@@ -330,7 +332,7 @@ pub fn animate_sts_crane(
     if config.paused {
         return;
     }
-    let dt = time.delta_secs() * config.speed;
+    let dt = time.delta_secs();
 
     const SHIP_TROLLEY_Z: f32 = -8.8;
     const QUAY_TROLLEY_Z: f32 = 0.2;
@@ -395,10 +397,27 @@ pub fn animate_sts_crane(
                     telemetry.containers_moved += 1;
                     let moved = telemetry.containers_moved;
                     let code = crane.code.clone();
-                    telemetry.push_log(format!(
-                        "{} transferred container #{} from SHIP-01 to Quay",
-                        code, moved
-                    ));
+                    // Land the vessel's oldest manifest container on the quay so trucks can devan it
+                    let vessel = telemetry.ship_label.clone();
+                    match manifest.oldest_code_for_holder(&vessel, CargoCategory::Container) {
+                        Some(cnt) => {
+                            manifest.update_item(
+                                &cnt,
+                                "QUAY YARD",
+                                None,
+                                "Landed at Quay Yard",
+                                telemetry.sim_seconds,
+                            );
+                            telemetry.push_log(format!(
+                                "{} landed {} from {} on the quay",
+                                code, cnt, vessel
+                            ));
+                        }
+                        None => telemetry.push_log(format!(
+                            "{} transferred container #{} from {} to Quay",
+                            code, moved, vessel
+                        )),
+                    }
                     crane.phase = CranePhase::LiftEmptyFromQuay;
                 } else {
                     crane.hoist_y += diff.signum() * (hoist_speed * dt).min(diff.abs());

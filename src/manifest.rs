@@ -179,6 +179,15 @@ impl ManifestRegistry {
             .collect()
     }
 
+    /// Oldest item currently held by `holder` (the ledger is newest-first).
+    pub fn oldest_code_for_holder(&self, holder: &str, category: CargoCategory) -> Option<String> {
+        self.items
+            .iter()
+            .rev()
+            .find(|i| i.current_holder == holder && i.category == category)
+            .map(|i| i.code.clone())
+    }
+
     pub fn find_by_code(&self, code: &str) -> Option<CargoManifestItem> {
         self.items.iter().find(|i| i.code == code).cloned()
     }
@@ -219,6 +228,16 @@ mod tests {
         let item = reg.find_by_code(&code).expect("item should exist");
         assert_eq!(item.updated_time, "00:45");
         assert_eq!(item.current_holder, "TRAIN-01");
+    }
+
+    #[test]
+    fn oldest_for_holder_returns_first_registered() {
+        let mut reg = ManifestRegistry::default();
+        let first = reg.register_item(CargoCategory::Container, "A", "B", "QUAY YARD", "s", 0.0);
+        reg.register_item(CargoCategory::Container, "A", "B", "QUAY YARD", "s", 1.0);
+        reg.register_item(CargoCategory::Pallet, "A", "B", "QUAY YARD", "s", 2.0);
+        assert_eq!(reg.oldest_code_for_holder("QUAY YARD", CargoCategory::Container), Some(first));
+        assert_eq!(reg.oldest_code_for_holder("NOWHERE", CargoCategory::Container), None);
     }
 
     #[test]

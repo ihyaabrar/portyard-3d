@@ -220,6 +220,20 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // Telemetry lands every 120ms; only touch the DOM when a value actually changed so
+  // hover, focus, text selection, and screen readers are not reset on every tick.
+  function setText(id, value) {
+    const el = $(id);
+    if (el && el.textContent !== value) el.textContent = value;
+  }
+  const renderKeys = {};
+  function changed(slot, data) {
+    const key = JSON.stringify(data);
+    if (renderKeys[slot] === key) return false;
+    renderKeys[slot] = key;
+    return true;
+  }
+
   function translateStatus(text) {
     if (currentLang === "id" && STATUS_ID[text]) {
       return STATUS_ID[text];
@@ -334,37 +348,37 @@
   }
 
   function renderTelemetry(snap) {
-    $("sim-clock").textContent = formatClock(snap.sim_seconds || 0);
+    setText("sim-clock", formatClock(snap.sim_seconds || 0));
     const occ = snap.racks_occupied || 0;
     const cap = snap.racks_capacity || 24;
-    $("rack-ratio").textContent = `${occ} / ${cap}`;
+    setText("rack-ratio", `${occ} / ${cap}`);
     const pct = Math.min(100, Math.round((occ / Math.max(1, cap)) * 100));
     $("rack-progress-fill").style.width = `${pct}%`;
     const bar = $("rack-progress-bar");
     bar.setAttribute("aria-valuemax", String(cap));
     bar.setAttribute("aria-valuenow", String(occ));
 
-    $("metric-on-truck").textContent = String(snap.pallets_on_truck ?? 0);
-    $("metric-trucks-done").textContent = String(snap.trucks_completed ?? 0);
-    $("metric-containers").textContent = String(snap.containers_moved ?? 0);
-    $("metric-ships-done").textContent = String(snap.ships_completed ?? 0);
-    $("metric-trains-sent").textContent = String(snap.trains_dispatched ?? 0);
-    $("metric-outbound").textContent = String(snap.outbound_dispatched ?? 0);
+    setText("metric-on-truck", String(snap.pallets_on_truck ?? 0));
+    setText("metric-trucks-done", String(snap.trucks_completed ?? 0));
+    setText("metric-containers", String(snap.containers_moved ?? 0));
+    setText("metric-ships-done", String(snap.ships_completed ?? 0));
+    setText("metric-trains-sent", String(snap.trains_dispatched ?? 0));
+    setText("metric-outbound", String(snap.outbound_dispatched ?? 0));
 
-    $("code-ship").textContent = snap.ship_label || "SHIP-01";
-    $("status-ship").textContent = translateStatus(snap.ship_status || "");
-    $("code-train").textContent = snap.train_label || "TRAIN-01";
-    $("status-train").textContent = translateStatus(snap.train_status || "");
-    $("status-crane").textContent = translateStatus(snap.crane_status || "");
-    $("status-crane2").textContent = translateStatus(snap.crane2_status || "");
-    $("status-rmg").textContent = translateStatus(snap.rmg_status || "");
-    $("code-truck").textContent = snap.truck_label || "TRK-01";
-    $("status-truck").textContent = translateStatus(snap.truck_status || "");
-    $("status-fl1").textContent = translateStatus(snap.fl1_status || "");
-    $("status-fl2").textContent = translateStatus(snap.fl2_status || "");
-    $("status-reefer").textContent = translateStatus(snap.reefer_status || "");
-    $("status-tanker").textContent = translateStatus(snap.tanker_status || "");
-    $("status-shuttle").textContent = translateStatus(snap.shuttle_status || "");
+    setText("code-ship", snap.ship_label || "SHIP-01");
+    setText("status-ship", translateStatus(snap.ship_status || ""));
+    setText("code-train", snap.train_label || "TRAIN-01");
+    setText("status-train", translateStatus(snap.train_status || ""));
+    setText("status-crane", translateStatus(snap.crane_status || ""));
+    setText("status-crane2", translateStatus(snap.crane2_status || ""));
+    setText("status-rmg", translateStatus(snap.rmg_status || ""));
+    setText("code-truck", snap.truck_label || "TRK-01");
+    setText("status-truck", translateStatus(snap.truck_status || ""));
+    setText("status-fl1", translateStatus(snap.fl1_status || ""));
+    setText("status-fl2", translateStatus(snap.fl2_status || ""));
+    setText("status-reefer", translateStatus(snap.reefer_status || ""));
+    setText("status-tanker", translateStatus(snap.tanker_status || ""));
+    setText("status-shuttle", translateStatus(snap.shuttle_status || ""));
 
     latestManifest = snap.manifest_items || [];
     renderManifestLedger();
@@ -373,7 +387,9 @@
     latestLogs = logs;
     const emptyEl = $("log-empty");
     const listEl = $("log-list");
-    if (logs.length === 0) {
+    if (!changed("logs", [currentLang, logs.slice(0, 12)])) {
+      // unchanged
+    } else if (logs.length === 0) {
       emptyEl.hidden = false;
       listEl.hidden = true;
     } else {
@@ -437,6 +453,7 @@
     }
     emptyEl.hidden = true;
     listEl.hidden = false;
+    if (!changed("manifest", filtered.slice(0, 10))) return;
     listEl.innerHTML = "";
     for (const item of filtered.slice(0, 10)) {
       listEl.appendChild(buildManifestRow(item));
@@ -470,6 +487,7 @@
     const items = latestSelection.cargo_items || [];
     if (items.length > 0) {
       cargoWrap.hidden = false;
+      if (!changed("pickCargo", items)) return;
       cargoList.innerHTML = "";
       for (const item of items) {
         cargoList.appendChild(buildManifestRow(item));

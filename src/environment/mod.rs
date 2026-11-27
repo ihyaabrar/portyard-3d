@@ -113,7 +113,7 @@ fn animate_sky_clouds(
     if config.paused {
         return;
     }
-    let dt = time.delta_secs() * config.speed;
+    let dt = time.delta_secs();
     for (cloud, mut tf) in &mut cloud_q {
         tf.translation.x += cloud.speed * dt;
         if tf.translation.x > 115.0 {

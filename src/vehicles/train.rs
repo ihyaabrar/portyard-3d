@@ -262,7 +262,7 @@ pub fn update_freight_train(
     if config.paused {
         return;
     }
-    let dt = time.delta_secs() * config.speed;
+    let dt = time.delta_secs();
 
     let Ok((mut train, mut tf)) = train_q.single_mut() else {
         return;
@@ -296,14 +296,30 @@ pub fn update_freight_train(
                         *vis = Visibility::Visible;
                     }
                     let holder = format!("TRAIN-{:02}", train.number);
-                    let code = manifest.register_item(
-                        CargoCategory::Container,
-                        "WAREHOUSE / RAIL PLATFORM",
-                        format!("EAST RAIL LINE (CAR {})", idx + 1),
-                        &holder,
-                        "Loaded on Freight Train",
-                        telemetry.sim_seconds,
-                    );
+                    let car_dest = format!("EAST RAIL LINE (CAR {})", idx + 1);
+                    // Warehouse pallets staged by RAIL-TRK-01 go first; otherwise the car
+                    // takes a through container from the rail network.
+                    let code = if telemetry.rail_platform.is_empty() {
+                        manifest.register_item(
+                            CargoCategory::Container,
+                            "WAREHOUSE / RAIL PLATFORM",
+                            car_dest,
+                            &holder,
+                            "Loaded on Freight Train",
+                            telemetry.sim_seconds,
+                        )
+                    } else {
+                        let staged = telemetry.rail_platform.remove(0);
+                        manifest.update_item(
+                            &staged,
+                            &holder,
+                            Some(&car_dest),
+                            "Loaded on Freight Train",
+                            telemetry.sim_seconds,
+                        );
+                        telemetry.pallets_to_rail += 1;
+                        staged
+                    };
                     telemetry.push_log(format!(
                         "RMG-01 loaded {} onto {} Flatcar #{}",
                         code,

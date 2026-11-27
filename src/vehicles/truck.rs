@@ -363,6 +363,21 @@ pub fn load_truck_pallets(
     let mut slot_idx = 0;
     let holder = format!("TRK-{:02}", truck_number);
 
+    // Devan the oldest landed container into this truck so every pallet traces back to a vessel
+    let origin = match manifest.oldest_code_for_holder("QUAY YARD", CargoCategory::Container) {
+        Some(cnt) => {
+            manifest.update_item(
+                &cnt,
+                "DEVANNED",
+                Some("WAREHOUSE RACKS"),
+                &format!("Devanned into {}", holder),
+                telemetry.sim_seconds,
+            );
+            format!("{} @ QUAY BERTH 1", cnt)
+        }
+        None => "QUAY BERTH 1".to_string(),
+    };
+
     for &rz in &rows_z {
         for &cx in &cols_x {
             telemetry.next_pallet_id += 1;
@@ -375,7 +390,7 @@ pub fn load_truck_pallets(
             };
             let code = manifest.register_item(
                 cat,
-                "QUAY BERTH 1",
+                origin.as_str(),
                 "WAREHOUSE RACKS",
                 &holder,
                 "On Flatbed Truck",
@@ -417,7 +432,7 @@ pub fn update_truck_system(
     if config.paused {
         return;
     }
-    let dt = time.delta_secs() * config.speed;
+    let dt = time.delta_secs();
 
     let remaining_on_truck = pallet_q
         .iter()

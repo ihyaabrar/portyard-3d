@@ -4,7 +4,7 @@ use crate::bridge::drain_commands;
 use crate::cargo::{CargoPallet, CargoState};
 use crate::environment::racks::RackRegistry;
 use crate::manifest::ManifestRegistry;
-use crate::picking::SelectedObjectInfo;
+use crate::picking::{SelectedObjectInfo, Selection};
 use crate::vehicles::forklift::{Forklift, ForkliftPhase};
 use crate::vehicles::truck::{
     load_truck_pallets, FlatbedTruck, TruckPhase, TRUCK_SPAWN_X,
@@ -96,6 +96,22 @@ impl Default for SimConfig {
     }
 }
 
+/// Throughput and inventory health, derived from sim time so speed changes don't skew it.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct KpiSnapshot {
+    pub pallets_stored_total: u32,
+    pub pallets_to_rail: u32,
+    pub inbound_per_hour: f32,
+    pub outbound_per_hour: f32,
+    pub avg_dwell_secs: f32,
+    pub rail_platform_queue: usize,
+    /// Rack occupancy in percent, one sample every UTIL_SAMPLE_SECS of sim time, oldest first
+    pub util_history: Vec<u8>,
+}
+
+const UTIL_SAMPLE_SECS: f32 = 10.0;
+const UTIL_HISTORY_LEN: usize = 60;
+
 #[derive(Clone, Debug, Serialize)]
 pub struct LogEntry {
     pub time: String,
@@ -130,6 +146,16 @@ pub struct SimTelemetry {
     pub tanker_status: String,
     pub shuttle_status: String,
     pub logs: Vec<LogEntry>,
+    pub pallets_stored_total: u32,
+    pub pallets_to_rail: u32,
+    /// Manifest code -> sim second it entered the racks
+    pub stored_at: std::collections::HashMap<String, f32>,
+    pub dwell_sum_secs: f32,
+    pub dwell_count: u32,
+    /// Warehouse pallets dropped at the rail platform, waiting for RMG-01 to load a train
+    pub rail_platform: Vec<String>,
+    pub util_history: Vec<u8>,
+    pub util_sample_timer: f32,
 }
 
 impl Default for SimTelemetry {
@@ -161,11 +187,60 @@ impl Default for SimTelemetry {
             tanker_status: "Heading to Fuel Depot".into(),
             shuttle_status: "Hauling Container East".into(),
             logs: Vec::new(),
+            pallets_stored_total: 0,
+            pallets_to_rail: 0,
+            stored_at: std::collections::HashMap::new(),
+            dwell_sum_secs: 0.0,
+            dwell_count: 0,
+            rail_platform: Vec::new(),
+            util_history: Vec::new(),
+            util_sample_timer: 0.0,
         }
     }
 }
 
 impl SimTelemetry {
+    pub fn record_stored(&mut self, code: &str) {
+        self.pallets_stored_total += 1;
+        self.stored_at.insert(code.to_string(), self.sim_seconds);
+    }
+
+    pub fn record_removed(&mut self, code: &str) {
+        if let Some(t) = self.stored_at.remove(code) {
+            self.dwell_sum_secs += (self.sim_seconds - t).max(0.0);
+            self.dwell_count += 1;
+        }
+    }
+
+    pub fn kpi(&self) -> KpiSnapshot {
+        let hours = (self.sim_seconds / 3600.0).max(1.0 / 60.0);
+        let outbound = self.outbound_dispatched + self.pallets_to_rail;
+        KpiSnapshot {
+            pallets_stored_total: self.pallets_stored_total,
+            pallets_to_rail: self.pallets_to_rail,
+            inbound_per_hour: self.pallets_stored_total as f32 / hours,
+            outbound_per_hour: outbound as f32 / hours,
+            avg_dwell_secs: if self.dwell_count > 0 {
+                self.dwell_sum_secs / self.dwell_count as f32
+            } else {
+                0.0
+            },
+            rail_platform_queue: self.rail_platform.len(),
+            util_history: self.util_history.clone(),
+        }
+    }
+
+    fn reset_kpi(&mut self) {
+        self.pallets_stored_total = 0;
+        self.pallets_to_rail = 0;
+        self.stored_at.clear();
+        self.dwell_sum_secs = 0.0;
+        self.dwell_count = 0;
+        self.rail_platform.clear();
+        self.util_history.clear();
+        self.util_sample_timer = 0.0;
+    }
+
     pub fn push_log(&mut self, message: String) {
         let secs = self.sim_seconds as u32;
         let mins = secs / 60;
@@ -183,14 +258,29 @@ fn tick_sim_clock(
     config: Res<SimConfig>,
     mut telemetry: ResMut<SimTelemetry>,
 ) {
+    // Virtual time already carries pause and speed (see apply_time_scale)
     if !config.paused {
-        telemetry.sim_seconds += time.delta_secs() * config.speed;
+        telemetry.sim_seconds += time.delta_secs();
     }
 }
 
-fn sync_rack_stats(registry: Res<RackRegistry>, mut telemetry: ResMut<SimTelemetry>) {
+fn sync_rack_stats(
+    time: Res<Time>,
+    registry: Res<RackRegistry>,
+    mut telemetry: ResMut<SimTelemetry>,
+) {
     telemetry.racks_occupied = registry.occupied_count();
-    telemetry.racks_capacity = registry.total_capacity().max(24);
+    telemetry.racks_capacity = registry.total_capacity().max(1);
+
+    telemetry.util_sample_timer += time.delta_secs();
+    if telemetry.util_sample_timer >= UTIL_SAMPLE_SECS {
+        telemetry.util_sample_timer -= UTIL_SAMPLE_SECS;
+        let pct = (telemetry.racks_occupied * 100 / telemetry.racks_capacity).min(100) as u8;
+        telemetry.util_history.push(pct);
+        if telemetry.util_history.len() > UTIL_HISTORY_LEN {
+            telemetry.util_history.remove(0);
+        }
+    }
 }
 
 fn process_sim_commands(
@@ -198,6 +288,8 @@ fn process_sim_commands(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut config: ResMut<SimConfig>,
+    mut virtual_time: ResMut<Time<Virtual>>,
+    mut selection: ResMut<Selection>,
     mut registry: ResMut<RackRegistry>,
     mut telemetry: ResMut<SimTelemetry>,
     mut manifest: ResMut<ManifestRegistry>,
@@ -209,9 +301,15 @@ fn process_sim_commands(
         match cmd {
             SimCommand::SetPaused(p) => {
                 config.paused = p;
+                if p {
+                    virtual_time.pause();
+                } else {
+                    virtual_time.unpause();
+                }
             }
             SimCommand::SetSpeed(s) => {
                 config.speed = s.clamp(0.25, 4.0);
+                virtual_time.set_relative_speed(config.speed);
             }
             SimCommand::SetLighting(mode) => {
                 config.lighting = mode;
@@ -225,6 +323,7 @@ fn process_sim_commands(
                 telemetry.push_log(label.into());
             }
             SimCommand::ClearSelection => {
+                selection.target = None;
                 telemetry.selected_object = None;
             }
             SimCommand::SetCameraPreset(preset) => {
@@ -298,6 +397,7 @@ fn process_sim_commands(
                 let count = stored.len();
                 for ent in stored {
                     if let Ok((_, pallet)) = pallet_q.get(ent) {
+                        telemetry.record_removed(&pallet.manifest_code);
                         manifest.update_item(
                             &pallet.manifest_code,
                             "OUTBOUND",
@@ -340,7 +440,9 @@ fn process_sim_commands(
                     telemetry.ships_completed = 0;
                     telemetry.trains_dispatched = 0;
                     telemetry.outbound_dispatched = 0;
+                    telemetry.reset_kpi();
                     telemetry.selected_object = None;
+                    selection.target = None;
                     telemetry.next_pallet_id = 0;
                     telemetry.logs.clear();
                     manifest.clear();
@@ -373,5 +475,19 @@ mod tests {
         }
         assert_eq!(tel.logs.len(), 24);
         assert_eq!(tel.logs[0].message, "Event 34");
+    }
+
+    #[test]
+    fn kpi_tracks_dwell_and_throughput() {
+        let mut tel = SimTelemetry::default();
+        tel.sim_seconds = 100.0;
+        tel.record_stored("PLT-001");
+        tel.sim_seconds = 160.0;
+        tel.record_removed("PLT-001");
+        tel.record_removed("PLT-404"); // never stored: ignored
+        let k = tel.kpi();
+        assert_eq!(k.pallets_stored_total, 1);
+        assert!((k.avg_dwell_secs - 60.0).abs() < 1e-3);
+        assert!(k.inbound_per_hour > 0.0);
     }
 }

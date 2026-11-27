@@ -312,17 +312,22 @@ pub fn update_dock_status_light(
     telemetry: Res<SimTelemetry>,
     beacon_q: Query<&MeshMaterial3d<StandardMaterial>, With<DockStatusBeacon>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut last_loaded: Local<Option<bool>>,
 ) {
-    if !telemetry.is_changed() {
+    // Telemetry changes every frame (sim clock), so only touch the material on a state flip;
+    // get_mut re-uploads it to the GPU.
+    let loaded = telemetry.pallets_on_truck > 0;
+    if *last_loaded == Some(loaded) {
         return;
     }
     let Ok(mat_handle) = beacon_q.single() else {
         return;
     };
+    *last_loaded = Some(loaded);
     let Some(mut mat) = materials.get_mut(&mat_handle.0) else {
         return;
     };
-    if telemetry.pallets_on_truck > 0 {
+    if loaded {
         mat.base_color = Color::srgb(0.05, 0.65, 0.95);
         mat.emissive = LinearRgba::new(0.15, 1.6, 2.8, 1.0);
     } else {
