@@ -12,7 +12,7 @@
   />
   <link data-trunk rel="css" href="web/styles.css" />
   <link data-trunk rel="copy-file" href="web/ui.js" />
-  <link data-trunk rel="rust" href="Cargo.toml" data-wasm-opt="s" />
+  <link data-trunk rel="rust" href="Cargo.toml" data-wasm-opt="z" data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue" />
 </head>
 <body>
   <!-- Hidden Rust <-> JS telemetry bridge node -->

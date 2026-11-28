@@ -5,12 +5,35 @@ edition = "2021"
 description = "3D Port & Factory Warehouse Logistics Simulation in Rust (Bevy + WebAssembly)"
 
 [dependencies]
-bevy = { version = "0.20.1" }
+# Only the 3D renderer pieces the sim uses; the HUD is HTML, so Bevy UI, text, audio, glTF,
+# 2D, scenes, animation and gamepads stay out of the WASM binary.
+bevy = { version = "0.20.1", default-features = false, features = [
+    "std",
+    "async_executor",
+    "bevy_asset",
+    "bevy_log",
+    "bevy_winit",
+    "bevy_window",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_pbr",
+    "bevy_post_process",
+    "bevy_light",
+    "bevy_camera",
+    "bevy_color",
+    "bevy_image",
+    "bevy_mesh",
+    "bevy_shader",
+    "bevy_material",
+    "tonemapping_luts",
+    "zstd_rust",
+    "touch",
+] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-bevy = { version = "0.20.1", features = ["webgl2"] }
+bevy = { version = "0.20.1", default-features = false, features = ["webgl2"] }
 wasm-bindgen = "0.2"
 web-sys = { version = "0.3", features = [
     "Window",
@@ -19,6 +42,10 @@ web-sys = { version = "0.3", features = [
     "HtmlElement",
 ] }
 
+# winit needs a display backend to compile on Linux (CI runs native clippy/tests)
+[target.'cfg(target_os = "linux")'.dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["x11"] }
+
 # Fast dev builds for Bevy dependencies
 [profile.dev]
 opt-level = 1
@@ -26,7 +53,10 @@ opt-level = 1
 [profile.dev.package."*"]
 opt-level = 3
 
-# Optimized WASM release profile (lean binary + wasm-opt strips debug symbols safely)
+# Size-first WASM release profile; wasm-opt (index.html) shrinks it further
 [profile.release]
-opt-level = "s"
-lto = "thin"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

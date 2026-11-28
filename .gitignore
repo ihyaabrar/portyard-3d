@@ -3,4 +3,4 @@
 **/*.rs.bk
 .DS_Store
 Thumbs.db
-/graphify-out
+graphify-out/
