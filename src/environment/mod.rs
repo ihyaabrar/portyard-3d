@@ -1,3 +1,4 @@
+pub mod building_details;
 pub mod buildings;
 pub mod effects;
 pub mod ground;

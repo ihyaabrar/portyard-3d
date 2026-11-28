@@ -1,6 +1,7 @@
 use bevy::mesh::VertexAttributeValues;
 use bevy::prelude::*;
 use crate::environment::textures::ProceduralTextures;
+use crate::meshkit::with_planar_tangents;
 use crate::simulation::SimConfig;
 
 #[derive(Component)]
@@ -62,12 +63,13 @@ pub fn spawn_ground_and_port(
     let yard_concrete = materials.add(StandardMaterial {
         base_color: Color::srgb(0.95, 0.97, 0.99),
         base_color_texture: Some(textures.concrete.clone()),
+        normal_map_texture: Some(textures.concrete_normal.clone()),
         uv_transform: bevy::math::Affine2::from_scale(Vec2::new(40.0, 24.0)),
         perceptual_roughness: 0.80,
         ..default()
     });
     commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(260.0, 2.6, 150.0))),
+        Mesh3d(meshes.add(with_planar_tangents(Cuboid::new(260.0, 2.6, 150.0).into()))),
         MeshMaterial3d(yard_concrete),
         Transform::from_xyz(0.0, -1.3, 65.0),
     ));
@@ -118,31 +120,51 @@ pub fn spawn_ground_and_port(
         Transform::from_xyz(0.0, 0.11, -9.98),
     ));
 
-    // Mooring bollards & black rubber fenders along extended quay
-    let bollard_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.95, 0.72, 0.10),
-        perceptual_roughness: 0.35,
-        metallic: 0.5,
-        ..default()
-    });
-    let fender_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.14, 0.17, 0.20),
-        perceptual_roughness: 0.9,
-        ..default()
-    });
-    let bollard_mesh = meshes.add(Cylinder::new(0.22, 0.50));
-    let fender_mesh = meshes.add(Cuboid::new(0.9, 1.15, 0.30));
-    for i in -12..=12 {
-        let x = i as f32 * 6.0;
+    // Mooring bollards, cylindrical rubber fenders on chains, wall ladders, panel joints
+    // and the green tide band along the quay face, merged into one mesh
+    {
+        use crate::meshkit::Kit;
+        let yellow = Color::srgb(0.95, 0.72, 0.10);
+        let black = Color::srgb(0.10, 0.11, 0.12);
+        let galv = Color::srgb(0.66, 0.70, 0.74);
+        let mut k = Kit::new();
+        for i in -12..=12 {
+            let x = i as f32 * 6.0;
+            k.cube(Vec3::new(0.62, 0.06, 0.62), Vec3::new(x, 0.21, -9.52), black);
+            k.rod_y(0.18, 0.42, Vec3::new(x, 0.45, -9.52), yellow);
+            k.rod_y(0.27, 0.08, Vec3::new(x, 0.70, -9.52), yellow);
+            k.part(
+                Sphere::new(0.27).mesh().uv(12, 6),
+                Transform::from_xyz(x, 0.74, -9.52).with_scale(Vec3::new(1.0, 0.35, 1.0)),
+                yellow,
+            );
+            let fx = x + 3.0;
+            k.rod_x(0.32, 1.8, Vec3::new(fx, -0.55, -10.32), black);
+            for dx in [-0.7_f32, 0.7] {
+                k.rod_y(0.025, 0.7, Vec3::new(fx + dx, -0.05, -10.12), galv);
+            }
+            // Panel joint in the quay wall
+            k.cube(Vec3::new(0.05, 2.3, 0.02), Vec3::new(x + 1.5, -1.2, -10.0), Color::srgb(0.62, 0.66, 0.70));
+        }
+        k.cube(Vec3::new(180.0, 0.45, 0.03), Vec3::new(0.0, -1.18, -10.01), Color::srgb(0.22, 0.34, 0.26));
+        for i in -3..=3 {
+            let x = i as f32 * 24.0 + 1.5;
+            for dx in [-0.22_f32, 0.22] {
+                k.cube(Vec3::new(0.05, 1.8, 0.05), Vec3::new(x + dx, -0.7, -10.06), galv);
+                k.rod_y(0.03, 0.9, Vec3::new(x + dx, 0.6, -9.85), galv);
+            }
+            for r in 0..6 {
+                k.cube(Vec3::new(0.44, 0.04, 0.04), Vec3::new(x, -1.5 + r as f32 * 0.3, -10.06), galv);
+            }
+        }
         commands.spawn((
-            Mesh3d(bollard_mesh.clone()),
-            MeshMaterial3d(bollard_mat.clone()),
-            Transform::from_xyz(x, 0.36, -9.52),
-        ));
-        commands.spawn((
-            Mesh3d(fender_mesh.clone()),
-            MeshMaterial3d(fender_mat.clone()),
-            Transform::from_xyz(x + 3.0, -0.55, -10.14),
+            Mesh3d(meshes.add(k.build())),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: Color::WHITE,
+                perceptual_roughness: 0.55,
+                metallic: 0.3,
+                ..default()
+            })),
         ));
     }
 
@@ -166,32 +188,33 @@ pub fn spawn_ground_and_port(
     let asphalt_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.92, 0.94, 0.96),
         base_color_texture: Some(textures.asphalt.clone()),
+        normal_map_texture: Some(textures.asphalt_normal.clone()),
         uv_transform: bevy::math::Affine2::from_scale(Vec2::new(22.0, 2.0)),
         perceptual_roughness: 0.90,
         ..default()
     });
     // Primary truck corridor (Z = +2.5)
     commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(178.0, 0.04, 6.4))),
+        Mesh3d(meshes.add(with_planar_tangents(Cuboid::new(178.0, 0.04, 6.4).into()))),
         MeshMaterial3d(asphalt_mat.clone()),
         Transform::from_xyz(0.0, 0.01, 2.5),
     ));
     // South industrial ring road (Z = +31.0)
     commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(166.0, 0.04, 6.0))),
+        Mesh3d(meshes.add(with_planar_tangents(Cuboid::new(166.0, 0.04, 6.0).into()))),
         MeshMaterial3d(asphalt_mat.clone()),
         Transform::from_xyz(0.0, 0.01, 31.0),
     ));
     // Rail Freight Station Access Road (Z = +68.5)
     commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(166.0, 0.04, 6.2))),
+        Mesh3d(meshes.add(with_planar_tangents(Cuboid::new(166.0, 0.04, 6.2).into()))),
         MeshMaterial3d(asphalt_mat.clone()),
         Transform::from_xyz(0.0, 0.01, 68.5),
     ));
     // West & East connector avenues extending down to Rail Station (X = -24.0 & X = +24.0)
     for rx in [-24.0_f32, 24.0] {
         commands.spawn((
-            Mesh3d(meshes.add(Cuboid::new(5.8, 0.04, 72.0))),
+            Mesh3d(meshes.add(with_planar_tangents(Cuboid::new(5.8, 0.04, 72.0).into()))),
             MeshMaterial3d(asphalt_mat.clone()),
             Transform::from_xyz(rx, 0.01, 38.0),
         ));
@@ -432,52 +455,140 @@ fn spawn_trees(
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<StandardMaterial>>,
 ) {
-    let trunk_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.45, 0.34, 0.24),
-        perceptual_roughness: 0.9,
-        ..default()
-    });
-    let foliage_a = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.22, 0.56, 0.32),
-        perceptual_roughness: 0.85,
-        ..default()
-    });
-    let foliage_b = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.28, 0.64, 0.36),
-        perceptual_roughness: 0.85,
-        ..default()
-    });
+    use crate::meshkit::Kit;
+    let bark = Color::srgb(0.42, 0.32, 0.23);
+    let leaf_a = Color::srgb(0.22, 0.52, 0.30);
+    let leaf_b = Color::srgb(0.30, 0.60, 0.34);
+    let leaf_c = Color::srgb(0.18, 0.44, 0.27);
 
-    let trunk_mesh = meshes.add(Cylinder::new(0.20, 2.0));
-    let crown_mesh = meshes.add(Sphere::new(1.35));
+    // Broadleaf: trunk with a fork and a lumpy crown of squashed spheres
+    let mut broad = Kit::new();
+    broad.rod_y(0.2, 2.2, Vec3::new(0.0, 1.1, 0.0), bark);
+    broad.part(
+        Cylinder::new(0.1, 1.2).mesh().resolution(8),
+        Transform::from_xyz(0.3, 2.3, 0.1).with_rotation(Quat::from_rotation_z(-0.5)),
+        bark,
+    );
+    for (p, r, c) in [
+        (Vec3::new(0.0, 3.0, 0.0), 1.35, leaf_a),
+        (Vec3::new(0.7, 2.6, 0.4), 0.95, leaf_b),
+        (Vec3::new(-0.6, 2.7, -0.3), 1.0, leaf_c),
+        (Vec3::new(0.2, 3.6, -0.5), 0.85, leaf_b),
+        (Vec3::new(-0.3, 2.4, 0.7), 0.8, leaf_a),
+    ] {
+        broad.part(
+            Sphere::new(r).mesh().ico(2).unwrap(),
+            Transform::from_translation(p).with_scale(Vec3::new(1.0, 0.82, 1.0)),
+            c,
+        );
+    }
+    // Conifer: three stacked cones
+    let mut conifer = Kit::new();
+    conifer.rod_y(0.16, 1.2, Vec3::new(0.0, 0.6, 0.0), bark);
+    for (y, r, h) in [(1.8_f32, 1.4_f32, 2.0_f32), (2.9, 1.1, 1.8), (3.9, 0.75, 1.6)] {
+        conifer.part(
+            Cone { radius: r, height: h }.mesh().resolution(12),
+            Transform::from_xyz(0.0, y, 0.0),
+            leaf_c,
+        );
+    }
+    // Coconut palm: leaning segmented trunk, drooping fronds, coconuts
+    let mut palm = Kit::new();
+    let mut top = Vec3::ZERO;
+    for s in 0..7 {
+        let y = s as f32 * 0.75;
+        let lean = (s as f32 * 0.12).powi(2);
+        let at = Vec3::new(lean, y + 0.375, 0.0);
+        palm.part(
+            Cylinder::new(0.19 - s as f32 * 0.01, 0.78).mesh().resolution(8),
+            Transform::from_translation(at).with_rotation(Quat::from_rotation_z(-0.06 * s as f32)),
+            if s % 2 == 0 { bark } else { Color::srgb(0.50, 0.40, 0.29) },
+        );
+        top = at + Vec3::Y * 0.375;
+    }
+    for f in 0..9 {
+        let yaw = f as f32 / 9.0 * std::f32::consts::TAU;
+        let rot = Quat::from_rotation_y(yaw) * Quat::from_rotation_z(-0.55);
+        palm.part(
+            Cuboid::new(2.4, 0.04, 0.42),
+            Transform::from_translation(top + rot * Vec3::new(1.1, 0.0, 0.0)).with_rotation(rot),
+            if f % 2 == 0 { leaf_b } else { leaf_a },
+        );
+    }
+    for c in 0..3 {
+        let a = c as f32 * 2.1;
+        palm.part(
+            Sphere::new(0.13).mesh().uv(8, 6),
+            Transform::from_translation(top + Vec3::new(a.cos() * 0.2, -0.2, a.sin() * 0.2)),
+            Color::srgb(0.40, 0.32, 0.16),
+        );
+    }
+    // Shrub: low cluster
+    let mut shrub = Kit::new();
+    for (p, r) in [(Vec3::new(0.0, 0.45, 0.0), 0.6), (Vec3::new(0.5, 0.35, 0.2), 0.42), (Vec3::new(-0.45, 0.38, -0.15), 0.45)] {
+        shrub.part(
+            Sphere::new(r).mesh().ico(1).unwrap(),
+            Transform::from_translation(p).with_scale(Vec3::new(1.0, 0.8, 1.0)),
+            leaf_a,
+        );
+    }
+
+    let mat = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        perceptual_roughness: 0.88,
+        ..default()
+    });
+    let kinds = [
+        meshes.add(broad.build()),
+        meshes.add(conifer.build()),
+        meshes.add(palm.build()),
+    ];
+    let shrub = meshes.add(shrub.build());
 
     let tree_coords: Vec<(f32, f32)> = vec![
         (-68.0, 14.0), (-68.0, 24.0), (-68.0, 38.0), (-68.0, 52.0), (-68.0, 66.0),
         (68.0, 14.0), (68.0, 24.0), (68.0, 38.0), (68.0, 52.0), (68.0, 66.0),
         (-52.0, 72.0), (-36.0, 72.0), (-18.0, 72.0), (0.0, 72.0), (18.0, 72.0), (36.0, 72.0), (52.0, 72.0),
     ];
-
     for (idx, (tx, tz)) in tree_coords.into_iter().enumerate() {
-        let f_mat = if idx % 2 == 0 { foliage_a.clone() } else { foliage_b.clone() };
-        commands
-            .spawn((Transform::from_xyz(tx, 0.0, tz), Visibility::default()))
-            .with_children(|t| {
-                t.spawn((
-                    Mesh3d(trunk_mesh.clone()),
-                    MeshMaterial3d(trunk_mat.clone()),
-                    Transform::from_xyz(0.0, 1.0, 0.0),
-                ));
-                t.spawn((
-                    Mesh3d(crown_mesh.clone()),
-                    MeshMaterial3d(f_mat.clone()),
-                    Transform::from_xyz(0.0, 2.75, 0.0),
-                ));
-                t.spawn((
-                    Mesh3d(crown_mesh.clone()),
-                    MeshMaterial3d(f_mat),
-                    Transform::from_xyz(0.55, 2.35, 0.35).with_scale(Vec3::splat(0.72)),
-                ));
-            });
+        // Broadleaf along the rail road, conifers alternating with broadleaf on the boulevards
+        let kind = if tz > 70.0 || idx % 2 == 0 { 0 } else { 1 };
+        let scale = 0.9 + (idx % 3) as f32 * 0.12;
+        commands.spawn((
+            Mesh3d(kinds[kind].clone()),
+            MeshMaterial3d(mat.clone()),
+            Transform::from_xyz(tx, 0.0, tz)
+                .with_rotation(Quat::from_rotation_y(idx as f32 * 1.7))
+                .with_scale(Vec3::splat(scale)),
+        ));
+    }
+    // Palms around the control tower and HQ
+    for (idx, (x, z)) in [(39.5_f32, -6.8_f32), (52.5, -6.8), (57.0, 36.0), (57.0, 42.0), (57.0, 48.0)]
+        .into_iter()
+        .enumerate()
+    {
+        commands.spawn((
+            Mesh3d(kinds[2].clone()),
+            MeshMaterial3d(mat.clone()),
+            Transform::from_xyz(x, 0.0, z).with_rotation(Quat::from_rotation_y(idx as f32 * 2.3)),
+        ));
+    }
+    // Shrubs between the boulevard trees
+    for x in [-68.0_f32, 68.0] {
+        for z in [19.0_f32, 31.0, 45.0, 59.0] {
+            commands.spawn((
+                Mesh3d(shrub.clone()),
+                MeshMaterial3d(mat.clone()),
+                Transform::from_xyz(x, 0.0, z).with_rotation(Quat::from_rotation_y(z)),
+            ));
+        }
+    }
+    for x in [-44.0_f32, -27.0, -9.0, 9.0, 27.0, 44.0] {
+        commands.spawn((
+            Mesh3d(shrub.clone()),
+            MeshMaterial3d(mat.clone()),
+            Transform::from_xyz(x, 0.0, 72.0).with_rotation(Quat::from_rotation_y(x)),
+        ));
     }
 }
 

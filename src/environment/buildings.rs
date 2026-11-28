@@ -308,26 +308,6 @@ pub fn spawn_industrial_buildings(
                 MeshMaterial3d(maritime_blue.clone()),
                 Transform::from_xyz(0.0, 3.6, -8.2),
             ));
-            // Parked staff sedans in front plaza
-            let car_body = meshes.add(Cuboid::new(1.8, 0.72, 4.0));
-            let car_cabin = meshes.add(Cuboid::new(1.55, 0.58, 2.1));
-            for (idx, cx) in [-8.5_f32, -5.2, 5.2, 8.5].into_iter().enumerate() {
-                let c_mat = if idx % 2 == 0 {
-                    white_clean.clone()
-                } else {
-                    sky_blue.clone()
-                };
-                o.spawn((
-                    Mesh3d(car_body.clone()),
-                    MeshMaterial3d(c_mat.clone()),
-                    Transform::from_xyz(cx, 0.52, -10.5),
-                ));
-                o.spawn((
-                    Mesh3d(car_cabin.clone()),
-                    MeshMaterial3d(glass_blue.clone()),
-                    Transform::from_xyz(cx, 1.12, -10.3),
-                ));
-            }
         });
 
     // =========================================================================
@@ -426,6 +406,8 @@ pub fn spawn_industrial_buildings(
                 ));
             }
         });
+
+    crate::environment::building_details::spawn_building_details(&mut commands, &mut meshes, &mut materials);
 
     // =========================================================================
     // HARBOR BREAKWATER PIER & LIGHTHOUSE (Far North-West: X = -64.0, Z = -46.0)
