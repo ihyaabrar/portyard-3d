@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use crate::meshkit::{hull_band, HullSpec, Kit};
 use std::f32::consts::FRAC_PI_2;
 use crate::manifest::{CargoCategory, ManifestRegistry};
 use crate::simulation::{SimConfig, SimTelemetry};
@@ -50,15 +51,11 @@ pub fn spawn_cargo_ship(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let hull_blue = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.03, 0.24, 0.48),
-        perceptual_roughness: 0.38,
-        metallic: 0.38,
-        ..default()
-    });
-    let hull_red = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.76, 0.18, 0.17),
-        perceptual_roughness: 0.52,
+    // Vertex-coloured kit meshes (hull, superstructure) sit on a white base material
+    let paint = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        perceptual_roughness: 0.45,
+        metallic: 0.18,
         ..default()
     });
     let white_bridge = materials.add(StandardMaterial {
@@ -72,11 +69,6 @@ pub fn spawn_cargo_ship(
         metallic: 0.28,
         ..default()
     });
-    let deck_grey = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.76, 0.81, 0.87),
-        perceptual_roughness: 0.68,
-        ..default()
-    });
     let glass_dark = materials.add(StandardMaterial {
         base_color: Color::srgb(0.08, 0.19, 0.32),
         perceptual_roughness: 0.08,
@@ -86,12 +78,6 @@ pub fn spawn_cargo_ship(
     let lifeboat_orange = materials.add(StandardMaterial {
         base_color: Color::srgb(0.96, 0.42, 0.08),
         perceptual_roughness: 0.35,
-        ..default()
-    });
-    let dark_steel = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.18, 0.22, 0.28),
-        perceptual_roughness: 0.55,
-        metallic: 0.7,
         ..default()
     });
     let nav_red = materials.add(StandardMaterial {
@@ -151,105 +137,126 @@ pub fn spawn_cargo_ship(
             Visibility::default(),
         ))
         .with_children(|ship| {
-            // Lower red anti-fouling hull + bulbous bow
-            ship.spawn((
-                Mesh3d(meshes.add(Cuboid::new(34.0, 1.35, 7.6))),
-                MeshMaterial3d(hull_red.clone()),
-                Transform::from_xyz(0.0, 0.35, 0.0),
-            ));
-            ship.spawn((
-                Mesh3d(meshes.add(Sphere::new(1.5))),
-                MeshMaterial3d(hull_red.clone()),
-                Transform::from_xyz(21.2, 0.3, 0.0)
-                    .with_scale(Vec3::new(2.1, 0.85, 1.15)),
-            ));
-
-            // Main Maritime Blue Hull with stepped flared bow & transom stern
-            ship.spawn((
-                Mesh3d(meshes.add(Cuboid::new(35.0, 2.35, 8.0))),
-                MeshMaterial3d(hull_blue.clone()),
-                Transform::from_xyz(0.4, 2.05, 0.0),
-            ));
-            ship.spawn((
-                Mesh3d(meshes.add(Cuboid::new(4.4, 2.55, 6.2))),
-                MeshMaterial3d(hull_blue.clone()),
-                Transform::from_xyz(19.0, 2.15, 0.0),
-            ));
-            ship.spawn((
-                Mesh3d(meshes.add(Cuboid::new(3.4, 2.75, 3.8))),
-                MeshMaterial3d(hull_blue.clone()),
-                Transform::from_xyz(21.8, 2.30, 0.0),
-            ));
-            ship.spawn((
-                Mesh3d(meshes.add(Cuboid::new(2.0, 2.85, 1.7))),
-                MeshMaterial3d(hull_blue.clone()),
-                Transform::from_xyz(23.6, 2.40, 0.0),
-            ));
-
-            // Clean white hull waterline stripe & deck gunwale railing
-            ship.spawn((
-                Mesh3d(meshes.add(Cuboid::new(35.2, 0.30, 8.08))),
-                MeshMaterial3d(white_bridge.clone()),
-                Transform::from_xyz(0.4, 2.88, 0.0),
-            ));
-            ship.spawn((
-                Mesh3d(meshes.add(Cuboid::new(34.4, 0.24, 7.5))),
-                MeshMaterial3d(deck_grey.clone()),
-                Transform::from_xyz(0.4, 3.28, 0.0),
-            ));
-            // Raised forecastle bow deck + forward mast + anchor hawsepipes
-            ship.spawn((
-                Mesh3d(meshes.add(Cuboid::new(5.2, 0.75, 5.2))),
-                MeshMaterial3d(white_bridge.clone()),
-                Transform::from_xyz(20.0, 3.65, 0.0),
-            ));
-            ship.spawn((
-                Mesh3d(meshes.add(Cylinder::new(0.11, 3.8))),
-                MeshMaterial3d(white_bridge.clone()),
-                Transform::from_xyz(22.2, 5.6, 0.0),
-            ));
-            for az in [-3.4_f32, 3.4] {
-                ship.spawn((
-                    Mesh3d(meshes.add(Cuboid::new(0.85, 0.65, 0.25))),
-                    MeshMaterial3d(dark_steel.clone()),
-                    Transform::from_xyz(18.6, 2.55, az),
-                ));
+            // Shaped hull: red antifouling below the waterline, white boot line, blue topsides
+            let spec = HullSpec {
+                stern_x: -17.4,
+                bow_x: 21.4,
+                half_beam: 4.0,
+                keel_y: -0.3,
+                deck_y: 3.3,
+                bow_rake: 3.2,
+            };
+            let red = Color::srgb(0.70, 0.16, 0.15);
+            let blue = Color::srgb(0.03, 0.24, 0.48);
+            let white = Color::srgb(0.97, 0.98, 1.0);
+            let deck = Color::srgb(0.62, 0.66, 0.70);
+            let steel = Color::srgb(0.18, 0.22, 0.28);
+            let orange = Color::srgb(0.96, 0.42, 0.08);
+            let mut hull = Kit::new();
+            hull.part(hull_band(&spec, -0.3, 1.40, true, false), Transform::IDENTITY, red);
+            hull.part(hull_band(&spec, 1.40, 1.56, false, false), Transform::IDENTITY, white);
+            hull.part(hull_band(&spec, 1.56, 3.26, false, false), Transform::IDENTITY, blue);
+            hull.part(hull_band(&spec, 3.26, 3.30, false, true), Transform::IDENTITY, deck);
+            // Bulbous bow below the stem
+            hull.part(
+                Sphere::new(1.2).mesh().uv(20, 12),
+                Transform::from_xyz(21.0, 0.2, 0.0).with_scale(Vec3::new(2.0, 0.8, 1.0)),
+                red,
+            );
+            // Draft marks at bow and stern, anchors in their hawse pockets
+            for (x, side) in [(20.2_f32, -1.0_f32), (20.2, 1.0), (-16.6, -1.0), (-16.6, 1.0)] {
+                for m in 0..5 {
+                    let y = 0.1 + m as f32 * 0.3;
+                    let z = side * (spec.half_width_at_x(x, y) + 0.01);
+                    hull.cube(Vec3::new(0.10, 0.05, 0.02), Vec3::new(x, y, z), white);
+                }
             }
-            // Side deck safety railings
-            let rail_bar = meshes.add(Cuboid::new(34.0, 0.10, 0.08));
-            for rz in [-3.82_f32, 3.82] {
-                ship.spawn((
-                    Mesh3d(rail_bar.clone()),
-                    MeshMaterial3d(white_bridge.clone()),
-                    Transform::from_xyz(0.4, 3.95, rz),
-                ));
+            for side in [-1.0_f32, 1.0] {
+                let z = side * (spec.half_width_at_x(19.4, 2.6) + 0.02);
+                hull.bevel(Vec3::new(0.9, 0.7, 0.06), 0.04, Transform::from_xyz(19.4, 2.6, z), steel);
+                hull.cube(Vec3::new(0.12, 0.9, 0.1), Vec3::new(19.4, 2.3, z + side * 0.04), steel);
+                hull.cube(Vec3::new(0.6, 0.12, 0.1), Vec3::new(19.4, 1.88, z + side * 0.04), steel);
             }
-
-            // Multi-tier White Superstructure Bridge at Stern (local X = -13.6)
-            ship.spawn((
-                Mesh3d(meshes.add(Cuboid::new(5.6, 5.2, 6.8))),
-                MeshMaterial3d(white_bridge.clone()),
-                Transform::from_xyz(-13.6, 5.9, 0.0),
-            ));
-            // Recessed cabin porthole/window bands on deckhouse
+            // Hatch coamings under each container bay
+            for col in 0..5 {
+                let cx = -7.6 + (col as f32) * 4.85;
+                hull.bevel(Vec3::new(4.7, 0.10, 7.2), 0.03, Transform::from_xyz(cx, 3.34, 0.0), steel);
+            }
+            // Forecastle with windlass, bollards along both edges, deck railing posts
+            hull.bevel(Vec3::new(4.0, 0.75, 3.6), 0.08, Transform::from_xyz(19.8, 3.65, 0.0), white);
+            hull.rod_z(0.22, 1.6, Vec3::new(20.4, 4.25, 0.0), steel);
+            for z in [-0.95_f32, 0.95] {
+                hull.rod_z(0.32, 0.3, Vec3::new(20.4, 4.25, z), steel);
+            }
+            for x in [-16.0_f32, -10.0, 13.6, 17.0] {
+                for side in [-1.0_f32, 1.0] {
+                    let z = side * (spec.half_width_at_x(x, 3.3) - 0.45);
+                    for dx in [-0.25_f32, 0.25] {
+                        hull.rod_y(0.11, 0.36, Vec3::new(x + dx, 3.48, z), steel);
+                    }
+                }
+            }
+            for side in [-1.0_f32, 1.0] {
+                let z = side * 3.86;
+                hull.cube(Vec3::new(30.0, 0.05, 0.05), Vec3::new(-1.6, 4.25, z), white);
+                hull.cube(Vec3::new(30.0, 0.04, 0.04), Vec3::new(-1.6, 3.80, z), white);
+                for p in 0..21 {
+                    hull.cube(Vec3::new(0.05, 0.95, 0.05), Vec3::new(-16.6 + p as f32 * 1.5, 3.78, z), white);
+                }
+            }
+            // Accommodation block, bridge deck with wings and roof overhang, funnel
+            hull.bevel(Vec3::new(5.6, 5.2, 6.8), 0.12, Transform::from_xyz(-13.6, 5.9, 0.0), white);
             for wy in [4.7_f32, 6.2, 7.7] {
-                ship.spawn((
-                    Mesh3d(meshes.add(Cuboid::new(5.72, 0.52, 5.8))),
-                    MeshMaterial3d(glass_dark.clone()),
-                    Transform::from_xyz(-13.6, wy, 0.0),
-                ));
+                hull.cube(Vec3::new(5.66, 0.06, 6.86), Vec3::new(-13.6, wy + 0.62, 0.0), Color::srgb(0.85, 0.88, 0.92));
             }
-            // Wide Navigation Bridge Deck + Wings + Port/Starboard Nav Lights
-            ship.spawn((
-                Mesh3d(meshes.add(Cuboid::new(3.6, 1.65, 9.2))),
-                MeshMaterial3d(white_bridge.clone()),
-                Transform::from_xyz(-12.9, 9.2, 0.0),
-            ));
-            ship.spawn((
-                Mesh3d(meshes.add(Cuboid::new(3.74, 0.85, 8.6))),
-                MeshMaterial3d(glass_dark.clone()),
-                Transform::from_xyz(-12.82, 9.3, 0.0),
-            ));
+            hull.bevel(Vec3::new(3.6, 1.65, 9.2), 0.08, Transform::from_xyz(-12.9, 9.2, 0.0), white);
+            hull.cube(Vec3::new(3.9, 0.12, 9.5), Vec3::new(-12.8, 10.08, 0.0), white);
+            hull.bevel(Vec3::new(2.0, 2.8, 2.1), 0.1, Transform::from_xyz(-15.5, 10.2, 0.0), Color::srgb(0.02, 0.44, 0.72));
+            hull.cube(Vec3::new(2.06, 0.45, 2.16), Vec3::new(-15.5, 11.0, 0.0), white);
+            hull.cube(Vec3::new(2.06, 0.30, 2.16), Vec3::new(-15.5, 11.62, 0.0), Color::srgb(0.10, 0.11, 0.13));
+            for ez in [-0.45_f32, 0.45] {
+                hull.rod_y(0.24, 0.9, Vec3::new(-15.6, 12.0, ez), steel);
+            }
+            // Free-fall lifeboats on davit frames
+            for lz in [-3.85_f32, 3.85] {
+                hull.part(
+                    Capsule3d::new(0.45, 1.8).mesh().longitudes(16).latitudes(8),
+                    Transform::from_xyz(-13.4, 5.4, lz).with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
+                    orange,
+                );
+                for dx in [-1.0_f32, 1.0] {
+                    hull.cube(Vec3::new(0.10, 1.4, 0.10), Vec3::new(-13.4 + dx, 5.6, lz * 0.94), steel);
+                }
+            }
+            // Radar mast with crosstree, foremast
+            hull.rod_y(0.14, 3.2, Vec3::new(-12.7, 11.4, 0.0), white);
+            hull.cube(Vec3::new(0.14, 0.14, 2.6), Vec3::new(-12.7, 12.2, 0.0), white);
+            hull.rod_y(0.11, 3.8, Vec3::new(22.2, 5.6, 0.0), white);
+            ship.spawn((Mesh3d(meshes.add(hull.build())), MeshMaterial3d(paint.clone())));
+
+            // Window panes: three decks of portholes, wraparound bridge glazing
+            let mut glass = Kit::new();
+            for wy in [4.7_f32, 6.2, 7.7] {
+                for k in 0..7 {
+                    let x = -15.9 + k as f32 * 0.76;
+                    for side in [-1.0_f32, 1.0] {
+                        glass.cube(Vec3::new(0.46, 0.44, 0.04), Vec3::new(x, wy, side * 3.41), Color::WHITE);
+                    }
+                }
+                for k in 0..7 {
+                    let z = -2.7 + k as f32 * 0.9;
+                    glass.cube(Vec3::new(0.04, 0.44, 0.56), Vec3::new(-10.79, wy, z), Color::WHITE);
+                }
+            }
+            for k in 0..11 {
+                let z = -4.25 + k as f32 * 0.85;
+                glass.cube(Vec3::new(0.04, 0.72, 0.70), Vec3::new(-11.09, 9.35, z), Color::WHITE);
+            }
+            for side in [-1.0_f32, 1.0] {
+                glass.cube(Vec3::new(2.6, 0.72, 0.04), Vec3::new(-12.9, 9.35, side * 4.61), Color::WHITE);
+            }
+            ship.spawn((Mesh3d(meshes.add(glass.build())), MeshMaterial3d(glass_dark.clone())));
+
             // Navigation lights on bridge wings (red port, green starboard)
             ship.spawn((
                 Mesh3d(meshes.add(Sphere::new(0.18))),
@@ -261,47 +268,6 @@ pub fn spawn_cargo_ship(
                 MeshMaterial3d(nav_green.clone()),
                 Transform::from_xyz(-12.6, 9.6, 4.65),
             ));
-
-            // Orange Free-Fall Lifeboats mounted on both sides of superstructure
-            for lz in [-3.85_f32, 3.85] {
-                ship.spawn((
-                    Mesh3d(meshes.add(Capsule3d::new(0.45, 1.8))),
-                    MeshMaterial3d(lifeboat_orange.clone()),
-                    Transform::from_xyz(-13.4, 5.4, lz)
-                        .with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
-                ));
-            }
-
-            // Maritime Blue Funnel with twin exhaust pipes
-            ship.spawn((
-                Mesh3d(meshes.add(Cuboid::new(2.0, 2.8, 2.1))),
-                MeshMaterial3d(accent_blue.clone()),
-                Transform::from_xyz(-15.5, 10.2, 0.0),
-            ));
-            ship.spawn((
-                Mesh3d(meshes.add(Cuboid::new(2.1, 0.45, 2.2))),
-                MeshMaterial3d(white_bridge.clone()),
-                Transform::from_xyz(-15.5, 11.4, 0.0),
-            ));
-            for ez in [-0.45_f32, 0.45] {
-                ship.spawn((
-                    Mesh3d(meshes.add(Cylinder::new(0.24, 0.9))),
-                    MeshMaterial3d(dark_steel.clone()),
-                    Transform::from_xyz(-15.6, 12.0, ez),
-                ));
-            }
-
-            // Lattice Bridge Mast & Rotating Radar Scanner
-            ship.spawn((
-                Mesh3d(meshes.add(Cylinder::new(0.14, 3.2))),
-                MeshMaterial3d(white_bridge.clone()),
-                Transform::from_xyz(-12.7, 11.4, 0.0),
-            ));
-            ship.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.14, 0.14, 2.6))),
-                MeshMaterial3d(white_bridge.clone()),
-                Transform::from_xyz(-12.7, 12.2, 0.0),
-            ));
             ship.spawn((
                 ShipRadar,
                 Mesh3d(meshes.add(Cuboid::new(2.5, 0.18, 0.26))),
@@ -310,8 +276,7 @@ pub fn spawn_cargo_ship(
             ));
 
             // 5 Bays of Detailed Ribbed Shipping Containers (2-3 tiers high!)
-            let cont_mesh = meshes.add(Cuboid::new(4.4, 1.95, 2.1));
-            let cont_rib = meshes.add(Cuboid::new(0.10, 1.80, 2.15));
+            let cont_mesh = meshes.add(crate::meshkit::container(4.4, 1.95, 2.1));
             for col in 0..5 {
                 let cx = -7.6 + (col as f32) * 4.85;
                 for row in 0..3 {
@@ -329,16 +294,9 @@ pub fn spawn_cargo_ship(
                         let cy = 4.35 + (tier as f32) * 2.02;
                         ship.spawn((
                             Mesh3d(cont_mesh.clone()),
-                            MeshMaterial3d(mat.clone()),
+                            MeshMaterial3d(mat),
                             Transform::from_xyz(cx, cy, cz),
                         ));
-                        for rx in [-1.5_f32, 0.0, 1.5] {
-                            ship.spawn((
-                                Mesh3d(cont_rib.clone()),
-                                MeshMaterial3d(mat.clone()),
-                                Transform::from_xyz(cx + rx, cy, cz),
-                            ));
-                        }
                     }
                 }
             }
@@ -358,21 +316,21 @@ pub fn spawn_cargo_ship(
             Visibility::default(),
         ))
         .with_children(|tug| {
-            tug.spawn((
-                Mesh3d(meshes.add(Cuboid::new(7.4, 1.3, 3.2))),
-                MeshMaterial3d(hull_blue.clone()),
-                Transform::from_xyz(0.0, 0.55, 0.0),
-            ));
-            tug.spawn((
-                Mesh3d(meshes.add(Cuboid::new(7.6, 0.35, 3.4))),
-                MeshMaterial3d(dark_steel.clone()),
-                Transform::from_xyz(0.0, 0.95, 0.0),
-            ));
-            tug.spawn((
-                Mesh3d(meshes.add(Cuboid::new(2.8, 2.2, 2.2))),
-                MeshMaterial3d(white_bridge.clone()),
-                Transform::from_xyz(-0.4, 2.2, 0.0),
-            ));
+            let spec = HullSpec {
+                stern_x: -3.6,
+                bow_x: 3.0,
+                half_beam: 1.6,
+                keel_y: -0.1,
+                deck_y: 1.2,
+                bow_rake: 0.7,
+            };
+            let mut hull = Kit::new();
+            hull.part(hull_band(&spec, -0.1, 0.85, true, false), Transform::IDENTITY, Color::srgb(0.03, 0.24, 0.48));
+            hull.part(hull_band(&spec, 0.85, 1.12, false, false), Transform::IDENTITY, Color::srgb(0.10, 0.11, 0.12));
+            hull.part(hull_band(&spec, 1.12, 1.2, false, true), Transform::IDENTITY, Color::srgb(0.62, 0.66, 0.70));
+            hull.bevel(Vec3::new(2.8, 2.2, 2.2), 0.1, Transform::from_xyz(-0.4, 2.2, 0.0), Color::srgb(0.97, 0.98, 1.0));
+            hull.rod_z(0.18, 1.6, Vec3::new(-2.9, 1.45, 0.0), Color::srgb(0.18, 0.22, 0.28));
+            tug.spawn((Mesh3d(meshes.add(hull.build())), MeshMaterial3d(paint.clone())));
             tug.spawn((
                 Mesh3d(meshes.add(Cuboid::new(2.9, 0.75, 2.3))),
                 MeshMaterial3d(glass_dark.clone()),

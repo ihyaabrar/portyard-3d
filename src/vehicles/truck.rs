@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 use std::f32::consts::FRAC_PI_2;
+use std::sync::OnceLock;
 use crate::cargo::{spawn_pallet_on_parent, CargoKind, CargoPallet, CargoState};
 use crate::manifest::{CargoCategory, ManifestRegistry};
 use crate::physics::VehiclePhysics;
@@ -71,62 +72,207 @@ pub fn spawn_initial_truck(
     telemetry.push_log("TRK-01 entered gate heading to BAY-01 with 6 pallets".into());
 }
 
+/// Meshes and materials shared by every truck, built once from the mesh kit.
+struct TruckAssets {
+    body: Handle<Mesh>,
+    metal: Handle<Mesh>,
+    glass: Handle<Mesh>,
+    head_lights: Handle<Mesh>,
+    tail_lights: Handle<Mesh>,
+    wheel: Handle<Mesh>,
+    side_board: Handle<Mesh>,
+    tailgate: Handle<Mesh>,
+    paint: Handle<StandardMaterial>,
+    chrome: Handle<StandardMaterial>,
+    glass_mat: Handle<StandardMaterial>,
+    head_mat: Handle<StandardMaterial>,
+    tail_mat: Handle<StandardMaterial>,
+}
+
+static TRUCK_ASSETS: OnceLock<TruckAssets> = OnceLock::new();
+
+const CAB_WHITE: Color = Color::srgb(0.97, 0.98, 1.0);
+const LIVERY_BLUE: Color = Color::srgb(0.02, 0.42, 0.68);
+const FRAME_DARK: Color = Color::srgb(0.16, 0.19, 0.23);
+const RUBBER: Color = Color::srgb(0.07, 0.08, 0.09);
+const STEEL: Color = Color::srgb(0.80, 0.84, 0.88);
+
+/// Axle positions along the truck and the side offset of the outer tyre.
+const WHEEL_XS: [f32; 3] = [2.25, -1.45, -2.55];
+const WHEEL_Z: f32 = 1.14;
+
+impl TruckAssets {
+    fn new(meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) -> Self {
+        use crate::meshkit::{wheel, Kit};
+        let at = Transform::from_xyz;
+
+        // Painted body: chassis, cab shell, livery, deck, bulkhead, fenders and fixed sideboard
+        let mut body = Kit::new();
+        for z in [-0.42_f32, 0.42] {
+            body.cube(Vec3::new(6.9, 0.30, 0.16), Vec3::new(-0.1, 0.70, z), FRAME_DARK);
+        }
+        for x in [-3.2_f32, -2.0, -0.8, 0.4, 1.6, 2.9] {
+            body.cube(Vec3::new(0.12, 0.18, 0.84), Vec3::new(x, 0.70, 0.0), FRAME_DARK);
+        }
+        body.bevel(Vec3::new(2.0, 1.36, 2.26), 0.10, at(2.35, 2.16, 0.0), CAB_WHITE);
+        body.bevel(Vec3::new(2.04, 0.62, 2.30), 0.06, at(2.35, 1.20, 0.0), LIVERY_BLUE);
+        body.bevel(
+            Vec3::new(1.5, 0.46, 2.0),
+            0.08,
+            at(2.10, 3.05, 0.0).with_rotation(Quat::from_rotation_z(-0.24)),
+            LIVERY_BLUE,
+        );
+        body.bevel(Vec3::new(0.32, 0.44, 2.38), 0.06, at(3.42, 0.80, 0.0), FRAME_DARK);
+        body.cube(Vec3::new(0.10, 0.66, 1.56), Vec3::new(3.37, 1.36, 0.0), FRAME_DARK);
+        for side in [-1.0_f32, 1.0] {
+            let z = side * 1.135;
+            // Door shut lines
+            body.cube(Vec3::new(0.025, 1.55, 0.02), Vec3::new(1.95, 1.72, z), FRAME_DARK);
+            body.cube(Vec3::new(0.025, 1.55, 0.02), Vec3::new(3.02, 1.72, z), FRAME_DARK);
+            body.cube(Vec3::new(1.07, 0.025, 0.02), Vec3::new(2.485, 0.96, z), FRAME_DARK);
+            // Front fender over the steer axle, mudguards over the rear pair, mudflaps
+            body.bevel(Vec3::new(1.12, 0.10, 0.40), 0.03, at(2.25, 1.0, side * WHEEL_Z), FRAME_DARK);
+            body.bevel(Vec3::new(2.30, 0.08, 0.80), 0.03, at(-2.0, 1.0, side * 0.96), FRAME_DARK);
+            body.cube(Vec3::new(0.03, 0.52, 0.46), Vec3::new(-3.2, 0.58, side * WHEEL_Z), RUBBER);
+            // Battery box on one side, air tank on the other
+            if side < 0.0 {
+                body.bevel(Vec3::new(0.85, 0.42, 0.34), 0.04, at(0.55, 0.66, -0.98), FRAME_DARK);
+            } else {
+                body.rod_x(0.13, 0.9, Vec3::new(-0.6, 0.62, 0.72), FRAME_DARK);
+            }
+        }
+        // Flatbed: steel base, timber planks, stake pockets, headboard with ribs
+        body.cube(Vec3::new(4.65, 0.12, 2.38), Vec3::new(-1.08, 0.93, 0.0), FRAME_DARK);
+        for p in 0..8 {
+            let tone = if p % 2 == 0 {
+                Color::srgb(0.64, 0.55, 0.44)
+            } else {
+                Color::srgb(0.57, 0.48, 0.38)
+            };
+            let z = -1.04 + p as f32 * 0.297;
+            body.cube(Vec3::new(4.60, 0.06, 0.28), Vec3::new(-1.08, 1.02, z), tone);
+        }
+        for x in [-3.0_f32, -1.9, -0.8, 0.3] {
+            for side in [-1.0_f32, 1.0] {
+                body.cube(Vec3::new(0.10, 0.14, 0.06), Vec3::new(x, 0.90, side * 1.2), FRAME_DARK);
+            }
+        }
+        body.bevel(Vec3::new(0.12, 1.05, 2.38), 0.03, at(1.20, 1.56, 0.0), CAB_WHITE);
+        for z in [-0.8_f32, 0.0, 0.8] {
+            body.cube(Vec3::new(0.06, 1.0, 0.08), Vec3::new(1.13, 1.56, z), LIVERY_BLUE);
+        }
+        body.cube(Vec3::new(4.65, 0.52, 0.10), Vec3::new(-1.08, 1.30, -1.16), LIVERY_BLUE);
+        body.cube(Vec3::new(4.65, 0.06, 0.12), Vec3::new(-1.08, 1.56, -1.16), FRAME_DARK);
+        // Rear number plate
+        body.cube(Vec3::new(0.03, 0.18, 0.52), Vec3::new(-3.5, 0.62, 0.0), CAB_WHITE);
+        body.cube(Vec3::new(0.035, 0.06, 0.40), Vec3::new(-3.5, 0.62, 0.0), FRAME_DARK);
+
+        // Bright metal: grille slats, bumper trim, fuel tank, exhaust, mirrors, steps, underride bar
+        let mut metal = Kit::new();
+        for gy in [1.12_f32, 1.24, 1.36, 1.48, 1.60] {
+            metal.cube(Vec3::new(0.06, 0.05, 1.46), Vec3::new(3.43, gy, 0.0), STEEL);
+        }
+        metal.cube(Vec3::new(0.06, 0.08, 2.30), Vec3::new(3.60, 0.94, 0.0), STEEL);
+        metal.rod_x(0.28, 1.25, Vec3::new(0.55, 0.66, 0.98), STEEL);
+        for x in [0.15_f32, 0.95] {
+            metal.part(
+                Torus::new(0.27, 0.31).mesh().minor_resolution(6).major_resolution(16),
+                at(x, 0.66, 0.98).with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
+                FRAME_DARK,
+            );
+        }
+        metal.rod_y(0.08, 2.4, Vec3::new(1.28, 2.15, -1.02), STEEL);
+        metal.rod_y(0.11, 0.8, Vec3::new(1.28, 2.4, -1.02), Color::srgb(0.55, 0.58, 0.62));
+        metal.cube(Vec3::new(0.22, 0.22, 2.30), Vec3::new(-3.48, 0.50, 0.0), STEEL);
+        for side in [-1.0_f32, 1.0] {
+            metal.rod_z(0.025, 0.34, Vec3::new(3.18, 2.30, side * 1.28), FRAME_DARK);
+            metal.bevel(Vec3::new(0.10, 0.48, 0.20), 0.03, at(3.12, 2.10, side * 1.44), FRAME_DARK);
+            for (y, x) in [(0.62_f32, 2.75_f32), (0.88, 2.78)] {
+                metal.cube(Vec3::new(0.42, 0.05, 0.20), Vec3::new(x, y, side * 1.04), STEEL);
+            }
+            // Door handle
+            metal.cube(Vec3::new(0.18, 0.05, 0.05), Vec3::new(2.85, 1.70, side * 1.15), STEEL);
+        }
+
+        // Windscreen in two panes, door windows, rear cab window
+        let mut glass = Kit::new();
+        for z in [-0.52_f32, 0.52] {
+            glass.cube(Vec3::new(0.06, 0.86, 0.98), Vec3::new(3.36, 2.30, z), Color::WHITE);
+        }
+        for side in [-1.0_f32, 1.0] {
+            glass.cube(Vec3::new(0.92, 0.66, 0.04), Vec3::new(2.50, 2.32, side * 1.14), Color::WHITE);
+        }
+        glass.cube(Vec3::new(0.04, 0.50, 1.40), Vec3::new(1.34, 2.36, 0.0), Color::WHITE);
+
+        let mut head = Kit::new();
+        for z in [-0.84_f32, 0.84] {
+            head.bevel(Vec3::new(0.10, 0.22, 0.36), 0.03, at(3.44, 1.10, z), Color::WHITE);
+        }
+        for z in [-0.55_f32, 0.0, 0.55] {
+            head.cube(Vec3::new(0.12, 0.09, 0.14), Vec3::new(3.0, 3.26, z), Color::WHITE);
+        }
+        let mut tail = Kit::new();
+        for z in [-0.84_f32, 0.84] {
+            tail.bevel(Vec3::new(0.08, 0.20, 0.34), 0.03, at(-3.52, 0.82, z), Color::WHITE);
+        }
+
+        let mut side_board = Kit::new();
+        side_board.cube(Vec3::new(4.62, 0.52, 0.10), Vec3::new(0.0, 0.26, 0.0), LIVERY_BLUE);
+        side_board.cube(Vec3::new(4.62, 0.06, 0.12), Vec3::new(0.0, 0.52, 0.0), FRAME_DARK);
+        for x in [-1.6_f32, 0.0, 1.6] {
+            side_board.cube(Vec3::new(0.05, 0.44, 0.12), Vec3::new(x, 0.26, 0.0), FRAME_DARK);
+        }
+        let mut tailgate = Kit::new();
+        tailgate.cube(Vec3::new(0.10, 0.52, 2.36), Vec3::new(0.0, 0.26, 0.0), CAB_WHITE);
+        tailgate.cube(Vec3::new(0.12, 0.06, 2.36), Vec3::new(0.0, 0.52, 0.0), FRAME_DARK);
+        for z in [-0.9_f32, 0.9] {
+            tailgate.cube(Vec3::new(0.12, 0.30, 0.08), Vec3::new(0.0, 0.26, z), FRAME_DARK);
+        }
+
+        let vertex_painted = |roughness: f32, metallic: f32| StandardMaterial {
+            base_color: Color::WHITE,
+            perceptual_roughness: roughness,
+            metallic,
+            ..default()
+        };
+        Self {
+            body: meshes.add(body.build()),
+            metal: meshes.add(metal.build()),
+            glass: meshes.add(glass.build()),
+            head_lights: meshes.add(head.build()),
+            tail_lights: meshes.add(tail.build()),
+            wheel: meshes.add(wheel(0.46, 0.32, 0.58, RUBBER, STEEL)),
+            side_board: meshes.add(side_board.build()),
+            tailgate: meshes.add(tailgate.build()),
+            paint: materials.add(vertex_painted(0.38, 0.12)),
+            chrome: materials.add(vertex_painted(0.22, 0.85)),
+            glass_mat: materials.add(StandardMaterial {
+                base_color: Color::srgb(0.10, 0.20, 0.32),
+                perceptual_roughness: 0.06,
+                metallic: 0.45,
+                ..default()
+            }),
+            head_mat: materials.add(StandardMaterial {
+                base_color: Color::srgb(1.0, 0.98, 0.88),
+                emissive: LinearRgba::new(2.2, 2.1, 1.6, 1.0),
+                ..default()
+            }),
+            tail_mat: materials.add(StandardMaterial {
+                base_color: Color::srgb(0.92, 0.14, 0.14),
+                emissive: LinearRgba::new(2.0, 0.15, 0.15, 1.0),
+                ..default()
+            }),
+        }
+    }
+}
+
 pub fn spawn_truck_entity(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<StandardMaterial>>,
     number: u32,
 ) -> Entity {
-    let white_cab = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.98, 0.99, 1.0), // Clean White Cab
-        perceptual_roughness: 0.28,
-        metallic: 0.15,
-        ..default()
-    });
-    let maritime_blue = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.02, 0.42, 0.68), // Maritime Blue Trim
-        perceptual_roughness: 0.32,
-        metallic: 0.3,
-        ..default()
-    });
-    let chassis_dark = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.18, 0.22, 0.27),
-        perceptual_roughness: 0.7,
-        metallic: 0.4,
-        ..default()
-    });
-    let bed_deck_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.62, 0.56, 0.48),
-        perceptual_roughness: 0.85,
-        ..default()
-    });
-    let glass_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.10, 0.20, 0.32),
-        perceptual_roughness: 0.08,
-        metallic: 0.4,
-        ..default()
-    });
-    let tire_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.10, 0.12, 0.14),
-        perceptual_roughness: 0.92,
-        ..default()
-    });
-    let rim_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.84, 0.88, 0.92),
-        metallic: 0.8,
-        perceptual_roughness: 0.25,
-        ..default()
-    });
-    let headlight_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.98, 0.88),
-        emissive: LinearRgba::new(2.2, 2.1, 1.6, 1.0),
-        ..default()
-    });
-    let taillight_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.92, 0.14, 0.14),
-        emissive: LinearRgba::new(2.0, 0.15, 0.15, 1.0),
-        ..default()
-    });
+    let a = TRUCK_ASSETS.get_or_init(|| TruckAssets::new(meshes, materials));
 
     commands
         .spawn((
@@ -144,150 +290,11 @@ pub fn spawn_truck_entity(
             Visibility::default(),
         ))
         .with_children(|truck| {
-            // Main Chassis Frame + Rear Underride Bumper
-            truck.spawn((
-                Mesh3d(meshes.add(Cuboid::new(6.9, 0.36, 1.95))),
-                MeshMaterial3d(chassis_dark.clone()),
-                Transform::from_xyz(-0.1, 0.68, 0.0),
-            ));
-            truck.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.22, 0.22, 2.26))),
-                MeshMaterial3d(rim_mat.clone()),
-                Transform::from_xyz(-3.48, 0.56, 0.0),
-            ));
-            // Cylindrical Side Fuel Tank & Vertical Chrome Exhaust Stack behind cab
-            truck.spawn((
-                Mesh3d(meshes.add(Cylinder::new(0.26, 1.35))),
-                MeshMaterial3d(rim_mat.clone()),
-                Transform::from_xyz(0.55, 0.66, 1.02)
-                    .with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
-            ));
-            truck.spawn((
-                Mesh3d(meshes.add(Cylinder::new(0.08, 2.35))),
-                MeshMaterial3d(rim_mat.clone()),
-                Transform::from_xyz(1.28, 2.15, -1.04),
-            ));
-
-            // Front Cab (at +X end, local X = +2.35) + Aerodynamic Roof Fairing
-            truck.spawn((
-                Mesh3d(meshes.add(Cuboid::new(2.00, 2.08, 2.26))),
-                MeshMaterial3d(white_cab.clone()),
-                Transform::from_xyz(2.35, 1.80, 0.0),
-            ));
-            // Sloped wind deflector fairing on cab roof
-            truck.spawn((
-                Mesh3d(meshes.add(Cuboid::new(1.55, 0.48, 2.04))),
-                MeshMaterial3d(maritime_blue.clone()),
-                Transform::from_xyz(2.15, 2.98, 0.0)
-                    .with_rotation(Quat::from_rotation_z(-0.26)),
-            ));
-            // Maritime blue livery stripe across cab
-            truck.spawn((
-                Mesh3d(meshes.add(Cuboid::new(2.05, 0.34, 2.30))),
-                MeshMaterial3d(maritime_blue.clone()),
-                Transform::from_xyz(2.35, 1.48, 0.0),
-            ));
-            // Front Windshield + Sun Visor
-            truck.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.14, 0.88, 2.04))),
-                MeshMaterial3d(glass_mat.clone()),
-                Transform::from_xyz(3.32, 2.20, 0.0),
-            ));
-            truck.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.28, 0.14, 2.16))),
-                MeshMaterial3d(maritime_blue.clone()),
-                Transform::from_xyz(3.40, 2.70, 0.0)
-                    .with_rotation(Quat::from_rotation_z(-0.22)),
-            ));
-            // Side cab windows + Side-View Mirrors on steel brackets + Entry Steps
-            truck.spawn((
-                Mesh3d(meshes.add(Cuboid::new(1.02, 0.74, 2.30))),
-                MeshMaterial3d(glass_mat),
-                Transform::from_xyz(2.45, 2.18, 0.0),
-            ));
-            for mz in [-1.32_f32, 1.32] {
-                truck.spawn((
-                    Mesh3d(meshes.add(Cuboid::new(0.16, 0.42, 0.09))),
-                    MeshMaterial3d(chassis_dark.clone()),
-                    Transform::from_xyz(3.15, 2.05, mz),
-                ));
-                truck.spawn((
-                    Mesh3d(meshes.add(Cuboid::new(0.06, 0.06, 0.28))),
-                    MeshMaterial3d(chassis_dark.clone()),
-                    Transform::from_xyz(3.12, 2.18, mz * 0.90),
-                ));
-                // Cab entry step
-                truck.spawn((
-                    Mesh3d(meshes.add(Cuboid::new(0.55, 0.08, 0.18))),
-                    MeshMaterial3d(rim_mat.clone()),
-                    Transform::from_xyz(2.35, 0.62, mz * 0.88),
-                ));
-            }
-            // Radiator Grille with Horizontal Chrome Slats + Front Bumper
-            truck.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.14, 0.62, 1.52))),
-                MeshMaterial3d(chassis_dark.clone()),
-                Transform::from_xyz(3.34, 1.32, 0.0),
-            ));
-            for gy in [1.14_f32, 1.30, 1.46] {
-                truck.spawn((
-                    Mesh3d(meshes.add(Cuboid::new(0.16, 0.05, 1.42))),
-                    MeshMaterial3d(rim_mat.clone()),
-                    Transform::from_xyz(3.36, gy, 0.0),
-                ));
-            }
-            truck.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.26, 0.40, 2.34))),
-                MeshMaterial3d(chassis_dark.clone()),
-                Transform::from_xyz(3.38, 0.76, 0.0),
-            ));
-            // Rear Axle Wheel Mudguards
-            for wz in [-1.14_f32, 1.14] {
-                truck.spawn((
-                    Mesh3d(meshes.add(Cuboid::new(2.35, 0.10, 0.42))),
-                    MeshMaterial3d(chassis_dark.clone()),
-                    Transform::from_xyz(-2.0, 0.96, wz),
-                ));
-            }
-            // Headlights + Taillights + 3 Roof Marker Lights
-            let hl_mesh = meshes.add(Cuboid::new(0.10, 0.22, 0.34));
-            for hz in [-0.84_f32, 0.84] {
-                truck.spawn((
-                    Mesh3d(hl_mesh.clone()),
-                    MeshMaterial3d(headlight_mat.clone()),
-                    Transform::from_xyz(3.38, 1.08, hz),
-                ));
-                truck.spawn((
-                    Mesh3d(hl_mesh.clone()),
-                    MeshMaterial3d(taillight_mat.clone()),
-                    Transform::from_xyz(-3.48, 0.82, hz),
-                ));
-            }
-            for mz in [-0.55_f32, 0.0, 0.55] {
-                truck.spawn((
-                    Mesh3d(meshes.add(Cuboid::new(0.12, 0.09, 0.14))),
-                    MeshMaterial3d(headlight_mat.clone()),
-                    Transform::from_xyz(3.32, 2.86, mz),
-                ));
-            }
-
-            // Flatbed Deck (local X = -3.4 to +1.25, length 4.65m, top at Y = 1.05)
-            truck.spawn((
-                Mesh3d(meshes.add(Cuboid::new(4.65, 0.18, 2.38))),
-                MeshMaterial3d(bed_deck_mat),
-                Transform::from_xyz(-1.08, 0.96, 0.0),
-            ));
-            // Fixed North sideboard & front bulkhead
-            truck.spawn((
-                Mesh3d(meshes.add(Cuboid::new(4.65, 0.52, 0.10))),
-                MeshMaterial3d(maritime_blue.clone()),
-                Transform::from_xyz(-1.08, 1.30, -1.16),
-            ));
-            truck.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.12, 1.05, 2.38))),
-                MeshMaterial3d(white_cab.clone()),
-                Transform::from_xyz(1.20, 1.56, 0.0),
-            ));
+            truck.spawn((Mesh3d(a.body.clone()), MeshMaterial3d(a.paint.clone())));
+            truck.spawn((Mesh3d(a.metal.clone()), MeshMaterial3d(a.chrome.clone())));
+            truck.spawn((Mesh3d(a.glass.clone()), MeshMaterial3d(a.glass_mat.clone())));
+            truck.spawn((Mesh3d(a.head_lights.clone()), MeshMaterial3d(a.head_mat.clone())));
+            truck.spawn((Mesh3d(a.tail_lights.clone()), MeshMaterial3d(a.tail_mat.clone())));
 
             // Hinged South Sideboard (opens downward toward warehouse so forklifts can pick!)
             truck
@@ -297,11 +304,7 @@ pub fn spawn_truck_entity(
                     Visibility::default(),
                 ))
                 .with_children(|pivot| {
-                    pivot.spawn((
-                        Mesh3d(meshes.add(Cuboid::new(4.62, 0.52, 0.10))),
-                        MeshMaterial3d(maritime_blue.clone()),
-                        Transform::from_xyz(0.0, 0.26, 0.0),
-                    ));
+                    pivot.spawn((Mesh3d(a.side_board.clone()), MeshMaterial3d(a.paint.clone())));
                 });
 
             // Hinged Rear Tailgate (at local X = -3.40)
@@ -312,43 +315,28 @@ pub fn spawn_truck_entity(
                     Visibility::default(),
                 ))
                 .with_children(|pivot| {
-                    pivot.spawn((
-                        Mesh3d(meshes.add(Cuboid::new(0.10, 0.52, 2.36))),
-                        MeshMaterial3d(white_cab.clone()),
-                        Transform::from_xyz(0.0, 0.26, 0.0),
-                    ));
+                    pivot.spawn((Mesh3d(a.tailgate.clone()), MeshMaterial3d(a.paint.clone())));
                 });
 
-            // 6 Spinning Wheels (front steer axle + twin rear axles)
-            let tire_mesh = meshes.add(Cylinder::new(0.46, 0.34));
-            let rim_mesh = meshes.add(Cylinder::new(0.24, 0.36));
-            let wheel_xs = [2.25_f32, -1.45, -2.55];
-            for wx in wheel_xs {
-                for wz in [-1.14_f32, 1.14] {
-                    truck
-                        .spawn((
+            // Single tyres on the steer axle, twin tyres on both rear axles
+            for (i, wx) in WHEEL_XS.into_iter().enumerate() {
+                let offsets: &[f32] = if i == 0 { &[WHEEL_Z] } else { &[WHEEL_Z, WHEEL_Z - 0.34] };
+                for side in [-1.0_f32, 1.0] {
+                    for &wz in offsets {
+                        truck.spawn((
                             TruckWheel,
-                            Transform::from_xyz(wx, 0.46, wz)
-                                .with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
-                            Visibility::default(),
-                        ))
-                        .with_children(|w| {
-                            w.spawn((
-                                Mesh3d(tire_mesh.clone()),
-                                MeshMaterial3d(tire_mat.clone()),
-                            ));
-                            w.spawn((
-                                Mesh3d(rim_mesh.clone()),
-                                MeshMaterial3d(rim_mat.clone()),
-                            ));
-                        });
+                            Mesh3d(a.wheel.clone()),
+                            MeshMaterial3d(a.chrome.clone()),
+                            Transform::from_xyz(wx, 0.46, side * wz),
+                        ));
+                    }
                 }
             }
         })
         .id()
 }
 
-/// Spawns 6 cargo pallets cleanly onto the truck flatbed deck (2 rows x 3 cols).
+// Spawns 6 cargo pallets cleanly onto the truck flatbed deck (2 rows x 3 cols).
 pub fn load_truck_pallets(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,

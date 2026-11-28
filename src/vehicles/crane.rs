@@ -190,7 +190,7 @@ fn spawn_detailed_sts_crane(
 
     let payload_entity = commands
         .spawn((
-            Mesh3d(meshes.add(Cuboid::new(4.4, 1.95, 2.1))),
+            Mesh3d(meshes.add(crate::meshkit::container(4.4, 1.95, 2.1))),
             MeshMaterial3d(active_container_mat),
             Transform::from_xyz(0.0, -1.14, 0.0),
             if initial_carrying {

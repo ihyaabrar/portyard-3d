@@ -8,6 +8,7 @@ mod camera;
 mod cargo;
 mod environment;
 mod manifest;
+mod meshkit;
 mod physics;
 mod picking;
 mod simulation;

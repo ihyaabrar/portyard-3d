@@ -254,7 +254,7 @@ pub fn spawn_ground_and_port(
     ));
 
     // Expanded Port Container Yard Stacks (ribbed multi-tier blocks on West & East quay)
-    spawn_quay_container_stacks(&mut commands, &mut meshes, &mut materials, &textures);
+    spawn_quay_container_stacks(&mut commands, &mut meshes, &mut materials);
 }
 
 fn spawn_trees(
@@ -315,35 +315,29 @@ fn spawn_quay_container_stacks(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<StandardMaterial>>,
-    textures: &ProceduralTextures,
 ) {
-    let container_mesh = meshes.add(Cuboid::new(4.8, 2.1, 2.1));
-    let rib_mesh = meshes.add(Cuboid::new(0.12, 1.92, 2.16));
+    let container_mesh = meshes.add(crate::meshkit::container(4.8, 2.1, 2.1));
     let palette = [
         materials.add(StandardMaterial {
             base_color: Color::srgb(0.02, 0.44, 0.70),
-            base_color_texture: Some(textures.container_rib.clone()),
             perceptual_roughness: 0.42,
             metallic: 0.35,
             ..default()
         }),
         materials.add(StandardMaterial {
             base_color: Color::srgb(0.95, 0.97, 0.99),
-            base_color_texture: Some(textures.container_rib.clone()),
             perceptual_roughness: 0.38,
             metallic: 0.25,
             ..default()
         }),
         materials.add(StandardMaterial {
             base_color: Color::srgb(0.14, 0.62, 0.86),
-            base_color_texture: Some(textures.container_rib.clone()),
             perceptual_roughness: 0.42,
             metallic: 0.3,
             ..default()
         }),
         materials.add(StandardMaterial {
             base_color: Color::srgb(0.88, 0.38, 0.18),
-            base_color_texture: Some(textures.container_rib.clone()),
             perceptual_roughness: 0.48,
             metallic: 0.3,
             ..default()
@@ -368,25 +362,11 @@ fn spawn_quay_container_stacks(
     for (x, z, tiers, color_offset) in stacks {
         for t in 0..tiers {
             let mat = palette[(color_offset + t) % palette.len()].clone();
-            commands
-                .spawn((
-                    Transform::from_xyz(x, 1.05 + (t as f32) * 2.12, z),
-                    Visibility::default(),
-                ))
-                .with_children(|c| {
-                    c.spawn((
-                        Mesh3d(container_mesh.clone()),
-                        MeshMaterial3d(mat.clone()),
-                    ));
-                    // Corrugated steel side ribs for detailed realism
-                    for rx in [-1.8_f32, -0.9, 0.0, 0.9, 1.8] {
-                        c.spawn((
-                            Mesh3d(rib_mesh.clone()),
-                            MeshMaterial3d(mat.clone()),
-                            Transform::from_xyz(rx, 0.0, 0.0),
-                        ));
-                    }
-                });
+            commands.spawn((
+                Mesh3d(container_mesh.clone()),
+                MeshMaterial3d(mat),
+                Transform::from_xyz(x, 1.05 + (t as f32) * 2.12, z),
+            ));
         }
     }
 }

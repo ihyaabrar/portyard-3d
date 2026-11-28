@@ -8,7 +8,6 @@ pub struct ProceduralTextures {
     pub asphalt: Handle<Image>,
     pub concrete: Handle<Image>,
     pub ocean: Handle<Image>,
-    pub container_rib: Handle<Image>,
 }
 
 fn hash_u32(mut x: u32) -> u32 {
@@ -41,7 +40,7 @@ fn make_repeating_image(size: u32, data: Vec<u8>) -> Image {
 }
 
 /// Generates crisp procedural textures (asphalt grain, concrete expansion tiles,
-/// ocean ripple caustics, and corrugated container ribs) directly in Rust.
+/// ocean ripple caustics) directly in Rust.
 pub fn init_procedural_textures(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     const SZ: u32 = 128;
 
@@ -90,27 +89,10 @@ pub fn init_procedural_textures(mut commands: Commands, mut images: ResMut<Asset
         }
     }
 
-    // 4. Corrugated Shipping Container Ribbing Texture (multiplied with base_color)
-    let mut rib_data = Vec::with_capacity((SZ * SZ * 4) as usize);
-    for y in 0..SZ {
-        for x in 0..SZ {
-            let rib = ((x as f32 / 8.0) * std::f32::consts::TAU).sin();
-            let border = !(5..=SZ - 6).contains(&y) || !(4..=SZ - 5).contains(&x);
-            let shade = if border {
-                210.0
-            } else {
-                228.0 + rib * 24.0
-            };
-            let v = shade.clamp(170.0, 255.0) as u8;
-            rib_data.extend_from_slice(&[v, v, v, 255]);
-        }
-    }
-
     let textures = ProceduralTextures {
         asphalt: images.add(make_repeating_image(SZ, asphalt_data)),
         concrete: images.add(make_repeating_image(SZ, concrete_data)),
         ocean: images.add(make_repeating_image(SZ, ocean_data)),
-        container_rib: images.add(make_repeating_image(SZ, rib_data)),
     };
 
     commands.insert_resource(textures);

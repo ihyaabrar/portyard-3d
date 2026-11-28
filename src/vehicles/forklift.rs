@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI};
+use std::sync::OnceLock;
 use crate::cargo::{CargoPallet, CargoState};
 use crate::environment::racks::RackRegistry;
 use crate::manifest::ManifestRegistry;
@@ -94,6 +95,188 @@ pub fn spawn_forklifts(
     }
 }
 
+/// Meshes and materials shared by both forklifts, built once from the mesh kit.
+struct ForkliftAssets {
+    body: Handle<Mesh>,
+    metal: Handle<Mesh>,
+    lights: Handle<Mesh>,
+    carriage: Handle<Mesh>,
+    drive_wheel: Handle<Mesh>,
+    steer_wheel: Handle<Mesh>,
+    paint: Handle<StandardMaterial>,
+    chrome: Handle<StandardMaterial>,
+    light_mat: Handle<StandardMaterial>,
+}
+
+static FORKLIFT_ASSETS: OnceLock<ForkliftAssets> = OnceLock::new();
+
+impl ForkliftAssets {
+    fn new(meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) -> Self {
+        use crate::meshkit::{wheel, Kit};
+        let white = Color::srgb(0.97, 0.98, 1.0);
+        let blue = Color::srgb(0.03, 0.45, 0.72);
+        let amber = Color::srgb(0.96, 0.68, 0.10);
+        let steel = Color::srgb(0.16, 0.20, 0.25);
+        let rubber = Color::srgb(0.07, 0.08, 0.09);
+        let silver = Color::srgb(0.84, 0.88, 0.92);
+        let hi_vis = Color::srgb(0.80, 0.92, 0.12);
+        let skin = Color::srgb(0.84, 0.64, 0.50);
+        let trousers = Color::srgb(0.14, 0.18, 0.26);
+        let at = Transform::from_xyz;
+
+        // Painted chassis, counterweight, seat, overhead guard, mast and operator
+        let mut body = Kit::new();
+        body.bevel(Vec3::new(1.10, 0.62, 1.66), 0.08, at(0.0, 0.56, -0.02), white);
+        body.bevel(Vec3::new(1.14, 0.16, 1.40), 0.04, at(0.0, 0.30, 0.0), steel);
+        body.bevel(Vec3::new(1.0, 0.10, 0.72), 0.03, at(0.0, 0.92, -0.50), blue);
+        body.bevel(Vec3::new(1.20, 0.78, 0.46), 0.08, at(0.0, 0.62, -0.80), blue);
+        body.part(
+            Cylinder::new(0.60, 0.78).mesh().resolution(24),
+            at(0.0, 0.62, -0.98).with_scale(Vec3::new(1.0, 1.0, 0.55)),
+            blue,
+        );
+        body.bevel(Vec3::new(1.24, 0.12, 0.60), 0.03, at(0.0, 0.92, -0.86), amber);
+        body.cube(Vec3::new(0.24, 0.16, 0.06), Vec3::new(0.0, 0.42, -1.33), steel);
+        // Dash cowl, seat, backrest
+        body.bevel(Vec3::new(0.90, 0.34, 0.18), 0.05, at(0.0, 1.04, 0.36), steel);
+        body.bevel(Vec3::new(0.50, 0.12, 0.46), 0.05, at(0.0, 0.98, -0.25), rubber);
+        body.bevel(
+            Vec3::new(0.48, 0.50, 0.12),
+            0.05,
+            at(0.0, 1.26, -0.48).with_rotation(Quat::from_rotation_x(-0.14)),
+            rubber,
+        );
+        // Overhead guard: four posts, perimeter frame and roof slats
+        for x in [-0.52_f32, 0.52] {
+            body.cube(Vec3::new(0.07, 1.28, 0.07), Vec3::new(x, 1.54, 0.46), steel);
+            body.part(
+                Cuboid::new(0.07, 1.30, 0.07),
+                at(x, 1.54, -0.66).with_rotation(Quat::from_rotation_x(0.12)),
+                steel,
+            );
+            body.cube(Vec3::new(0.07, 0.07, 1.24), Vec3::new(x, 2.18, -0.08), steel);
+        }
+        for z in [0.50_f32, -0.66] {
+            body.cube(Vec3::new(1.12, 0.07, 0.07), Vec3::new(0.0, 2.18, z), steel);
+        }
+        for s in 0..5 {
+            let z = 0.34 - s as f32 * 0.22;
+            body.cube(Vec3::new(1.04, 0.04, 0.06), Vec3::new(0.0, 2.19, z), blue);
+        }
+        // Mast: outer C-channels, slimmer inner channels, cross ties and top header
+        for side in [-1.0_f32, 1.0] {
+            let x = side * 0.42;
+            body.cube(Vec3::new(0.04, 3.90, 0.13), Vec3::new(x, 2.08, 0.98), steel);
+            for dz in [-0.055_f32, 0.055] {
+                body.cube(Vec3::new(0.11, 3.90, 0.03), Vec3::new(x - side * 0.035, 2.08, 0.98 + dz), steel);
+            }
+            body.cube(Vec3::new(0.06, 3.50, 0.09), Vec3::new(side * 0.32, 2.20, 0.98), steel);
+        }
+        body.cube(Vec3::new(0.98, 0.13, 0.15), Vec3::new(0.0, 3.96, 0.98), blue);
+        body.cube(Vec3::new(0.80, 0.08, 0.10), Vec3::new(0.0, 1.30, 0.98), steel);
+        body.cube(Vec3::new(0.80, 0.10, 0.10), Vec3::new(0.0, 0.34, 0.98), steel);
+        // Lift chains running over the header
+        for x in [-0.14_f32, 0.14] {
+            body.cube(Vec3::new(0.05, 2.4, 0.03), Vec3::new(x, 2.70, 1.05), rubber);
+        }
+        // Operator in hi-vis vest and hard hat, hands on the wheel
+        body.bevel(Vec3::new(0.40, 0.50, 0.26), 0.06, at(0.0, 1.32, -0.28), hi_vis);
+        body.part(Sphere::new(0.12).mesh().uv(14, 8), at(0.0, 1.70, -0.26), skin);
+        body.part(
+            Sphere::new(0.14).mesh().uv(14, 8),
+            at(0.0, 1.76, -0.26).with_scale(Vec3::new(1.0, 0.62, 1.05)),
+            white,
+        );
+        body.part(
+            Cylinder::new(0.17, 0.02).mesh().resolution(16),
+            at(0.0, 1.73, -0.24),
+            white,
+        );
+        for x in [-0.20_f32, 0.20] {
+            body.part(
+                Cuboid::new(0.09, 0.09, 0.44),
+                at(x, 1.36, -0.08).with_rotation(Quat::from_rotation_x(0.45)),
+                hi_vis,
+            );
+            body.cube(Vec3::new(0.13, 0.12, 0.42), Vec3::new(x * 0.55, 1.08, -0.06), trousers);
+            body.cube(Vec3::new(0.12, 0.36, 0.12), Vec3::new(x * 0.55, 0.92, 0.16), trousers);
+        }
+
+        // Bright metal: steering column and wheel, levers, tilt and lift cylinders, LPG bottle
+        let mut metal = Kit::new();
+        metal.part(
+            Cylinder::new(0.035, 0.62).mesh().resolution(10),
+            at(0.0, 1.16, 0.30).with_rotation(Quat::from_rotation_x(-0.40)),
+            steel,
+        );
+        metal.part(
+            Torus::new(0.14, 0.18).mesh().minor_resolution(8).major_resolution(20),
+            at(0.0, 1.43, 0.19).with_rotation(Quat::from_rotation_x(-0.40)),
+            steel,
+        );
+        for (i, x) in [0.18_f32, 0.26, 0.34].into_iter().enumerate() {
+            metal.rod_y(0.012, 0.28, Vec3::new(x, 1.32, 0.40), steel);
+            let knob = if i == 0 { amber } else { rubber };
+            metal.part(Sphere::new(0.03).mesh().uv(8, 6), at(x, 1.47, 0.40), knob);
+        }
+        for x in [-0.37_f32, 0.37] {
+            metal.rod_z(0.045, 0.58, Vec3::new(x, 0.72, 0.70), silver);
+        }
+        metal.rod_y(0.06, 3.6, Vec3::new(0.0, 1.95, 0.92), silver);
+        metal.rod_x(0.06, 0.70, Vec3::new(0.0, 3.86, 1.05), steel);
+        metal.rod_x(0.17, 0.74, Vec3::new(0.0, 1.24, -0.86), silver);
+        for x in [-0.3_f32, 0.3] {
+            metal.part(
+                Torus::new(0.16, 0.20).mesh().minor_resolution(6).major_resolution(14),
+                at(x, 1.24, -0.86).with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
+                steel,
+            );
+        }
+        metal.rod_y(0.03, 0.16, Vec3::new(0.40, 1.24, -0.86), amber);
+
+        let mut lights = Kit::new();
+        for x in [-0.48_f32, 0.48] {
+            lights.bevel(Vec3::new(0.14, 0.12, 0.10), 0.02, at(x, 2.02, 0.52), Color::WHITE);
+        }
+        lights.bevel(Vec3::new(0.10, 0.08, 0.04), 0.01, at(0.0, 0.70, -1.34), Color::WHITE);
+
+        // Carriage plate, load backrest grid and L-shaped forged tines
+        let mut carriage = Kit::new();
+        carriage.cube(Vec3::new(1.06, 0.30, 0.06), Vec3::new(0.0, 0.20, -0.02), steel);
+        carriage.cube(Vec3::new(1.06, 0.10, 0.08), Vec3::new(0.0, 0.72, 0.0), steel);
+        for bx in [-0.48_f32, -0.24, 0.0, 0.24, 0.48] {
+            carriage.cube(Vec3::new(0.06, 0.68, 0.06), Vec3::new(bx, 0.40, 0.0), steel);
+        }
+        for tx in [-0.30_f32, 0.30] {
+            carriage.cube(Vec3::new(0.12, 0.56, 0.05), Vec3::new(tx, 0.30, 0.035), steel);
+            carriage.bevel(Vec3::new(0.12, 0.055, 1.14), 0.015, at(tx, 0.02, 0.58), steel);
+            carriage.cube(Vec3::new(0.12, 0.05, 0.08), Vec3::new(tx, 0.34, -0.03), amber);
+        }
+
+        let vertex_painted = |roughness: f32, metallic: f32| StandardMaterial {
+            base_color: Color::WHITE,
+            perceptual_roughness: roughness,
+            metallic,
+            ..default()
+        };
+        Self {
+            body: meshes.add(body.build()),
+            metal: meshes.add(metal.build()),
+            lights: meshes.add(lights.build()),
+            carriage: meshes.add(carriage.build()),
+            drive_wheel: meshes.add(wheel(0.30, 0.24, 0.55, rubber, silver)),
+            steer_wheel: meshes.add(wheel(0.25, 0.20, 0.55, rubber, silver)),
+            paint: materials.add(vertex_painted(0.40, 0.15)),
+            chrome: materials.add(vertex_painted(0.25, 0.75)),
+            light_mat: materials.add(StandardMaterial {
+                base_color: Color::srgb(1.0, 0.98, 0.90),
+                emissive: LinearRgba::new(2.0, 1.9, 1.5, 1.0),
+                ..default()
+            }),
+        }
+    }
+}
+
 fn spawn_single_forklift(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,
@@ -102,28 +285,8 @@ fn spawn_single_forklift(
     code: &str,
     home_pos: Vec3,
 ) {
-    let body_blue = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.03, 0.45, 0.72), // Clean Maritime Blue body
-        perceptual_roughness: 0.34,
-        metallic: 0.3,
-        ..default()
-    });
-    let body_white = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.97, 0.98, 1.0),
-        perceptual_roughness: 0.35,
-        ..default()
-    });
-    let safety_amber = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.96, 0.68, 0.10),
-        perceptual_roughness: 0.35,
-        ..default()
-    });
-    let steel_dark = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.16, 0.20, 0.25),
-        perceptual_roughness: 0.6,
-        metallic: 0.55,
-        ..default()
-    });
+    let a = FORKLIFT_ASSETS.get_or_init(|| ForkliftAssets::new(meshes, materials));
+    // Each beacon blinks on its own phase, so it keeps a material of its own
     let beacon_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(1.0, 0.72, 0.12),
         emissive: LinearRgba::new(2.2, 1.3, 0.1, 1.0),
@@ -147,48 +310,8 @@ fn spawn_single_forklift(
         ))
         .id();
 
-    let rim_silver = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.84, 0.88, 0.92),
-        metallic: 0.75,
-        perceptual_roughness: 0.28,
-        ..default()
-    });
-    let worklight_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.98, 0.90),
-        emissive: LinearRgba::new(2.0, 1.9, 1.5, 1.0),
-        ..default()
-    });
-
-    // Add fork tines & grated load backrest to carriage
     commands.entity(carriage_entity).with_children(|c| {
-        // Backrest outer frame + vertical safety bars
-        c.spawn((
-            Mesh3d(meshes.add(Cuboid::new(1.06, 0.10, 0.08))),
-            MeshMaterial3d(steel_dark.clone()),
-            Transform::from_xyz(0.0, 0.72, 0.0),
-        ));
-        c.spawn((
-            Mesh3d(meshes.add(Cuboid::new(1.06, 0.14, 0.09))),
-            MeshMaterial3d(steel_dark.clone()),
-            Transform::from_xyz(0.0, 0.08, 0.0),
-        ));
-        let bar = meshes.add(Cuboid::new(0.06, 0.68, 0.06));
-        for bx in [-0.48_f32, -0.24, 0.0, 0.24, 0.48] {
-            c.spawn((
-                Mesh3d(bar.clone()),
-                MeshMaterial3d(steel_dark.clone()),
-                Transform::from_xyz(bx, 0.40, 0.0),
-            ));
-        }
-        // Left & right tapered steel fork tines (+Z forward)
-        let tine_mesh = meshes.add(Cuboid::new(0.12, 0.055, 1.14));
-        for tx in [-0.30_f32, 0.30] {
-            c.spawn((
-                Mesh3d(tine_mesh.clone()),
-                MeshMaterial3d(steel_dark.clone()),
-                Transform::from_xyz(tx, 0.02, 0.58),
-            ));
-        }
+        c.spawn((Mesh3d(a.carriage.clone()), MeshMaterial3d(a.chrome.clone())));
     });
 
     let forklift_ent = commands
@@ -212,82 +335,10 @@ fn spawn_single_forklift(
             Visibility::default(),
         ))
         .with_children(|fl| {
-            // Main lower sculpted body (clean white + maritime blue hood)
-            fl.spawn((
-                Mesh3d(meshes.add(Cuboid::new(1.18, 0.66, 1.75))),
-                MeshMaterial3d(body_white.clone()),
-                Transform::from_xyz(0.0, 0.56, -0.05),
-            ));
-            // Rounded Rear Counterweight (Cuboid + curved cylindrical rear cap)
-            fl.spawn((
-                Mesh3d(meshes.add(Cuboid::new(1.22, 0.80, 0.50))),
-                MeshMaterial3d(body_blue.clone()),
-                Transform::from_xyz(0.0, 0.62, -0.78),
-            ));
-            fl.spawn((
-                Mesh3d(meshes.add(Cylinder::new(0.58, 0.78))),
-                MeshMaterial3d(body_blue.clone()),
-                Transform::from_xyz(0.0, 0.62, -0.96),
-            ));
-            // Safety accent stripe on counterweight
-            fl.spawn((
-                Mesh3d(meshes.add(Cuboid::new(1.24, 0.14, 0.58))),
-                MeshMaterial3d(safety_amber),
-                Transform::from_xyz(0.0, 0.96, -0.82),
-            ));
-            // Operator seat cushion, backrest & angled steering column + wheel
-            fl.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.52, 0.14, 0.46))),
-                MeshMaterial3d(steel_dark.clone()),
-                Transform::from_xyz(0.0, 0.96, -0.25),
-            ));
-            fl.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.50, 0.50, 0.12))),
-                MeshMaterial3d(steel_dark.clone()),
-                Transform::from_xyz(0.0, 1.24, -0.44),
-            ));
-            fl.spawn((
-                Mesh3d(meshes.add(Cylinder::new(0.04, 0.65))),
-                MeshMaterial3d(steel_dark.clone()),
-                Transform::from_xyz(0.0, 1.15, 0.30)
-                    .with_rotation(Quat::from_rotation_x(-0.35)),
-            ));
-            fl.spawn((
-                Mesh3d(meshes.add(Cylinder::new(0.18, 0.04))),
-                MeshMaterial3d(steel_dark.clone()),
-                Transform::from_xyz(0.0, 1.44, 0.20)
-                    .with_rotation(Quat::from_rotation_x(-0.35)),
-            ));
-            // Roll cage 4 pillars + roof + twin front LED work lights
-            let pillar_mesh = meshes.add(Cuboid::new(0.07, 1.28, 0.07));
-            for px in [-0.52_f32, 0.52] {
-                for pz in [-0.62_f32, 0.46] {
-                    fl.spawn((
-                        Mesh3d(pillar_mesh.clone()),
-                        MeshMaterial3d(steel_dark.clone()),
-                        Transform::from_xyz(px, 1.54, pz),
-                    ));
-                }
-                // Front LED work lights mounted on top roll-cage corners
-                fl.spawn((
-                    Mesh3d(meshes.add(Cuboid::new(0.14, 0.12, 0.10))),
-                    MeshMaterial3d(worklight_mat.clone()),
-                    Transform::from_xyz(px * 0.92, 2.02, 0.52),
-                ));
-                // Hydraulic tilt cylinders connecting chassis to mast
-                fl.spawn((
-                    Mesh3d(meshes.add(Cylinder::new(0.045, 0.58))),
-                    MeshMaterial3d(rim_silver.clone()),
-                    Transform::from_xyz(px * 0.72, 0.72, 0.72)
-                        .with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
-                ));
-            }
-            fl.spawn((
-                Mesh3d(meshes.add(Cuboid::new(1.14, 0.09, 1.20))),
-                MeshMaterial3d(body_blue.clone()),
-                Transform::from_xyz(0.0, 2.18, -0.08),
-            ));
-            // Flashing Amber Safety Beacon on roof
+            fl.spawn((Mesh3d(a.body.clone()), MeshMaterial3d(a.paint.clone())));
+            fl.spawn((Mesh3d(a.metal.clone()), MeshMaterial3d(a.chrome.clone())));
+            fl.spawn((Mesh3d(a.lights.clone()), MeshMaterial3d(a.light_mat.clone())));
+            // Flashing Amber Safety Beacon on the guard roof
             fl.spawn((
                 AmberBeacon {
                     phase: index as f32 * 2.1,
@@ -296,46 +347,19 @@ fn spawn_single_forklift(
                 MeshMaterial3d(beacon_mat),
                 Transform::from_xyz(0.0, 2.30, -0.35),
             ));
-
-            // Twin vertical Mast rails + inner hydraulic lift cylinder at front (+Z = +0.98)
-            let mast_mesh = meshes.add(Cuboid::new(0.11, 3.90, 0.13));
-            for mx in [-0.42_f32, 0.42] {
-                fl.spawn((
-                    Mesh3d(mast_mesh.clone()),
-                    MeshMaterial3d(steel_dark.clone()),
-                    Transform::from_xyz(mx, 2.08, 0.98),
-                ));
-            }
-            fl.spawn((
-                Mesh3d(meshes.add(Cylinder::new(0.06, 3.6))),
-                MeshMaterial3d(rim_silver.clone()),
-                Transform::from_xyz(0.0, 1.95, 0.98),
-            ));
-            // Mast top crossbar
-            fl.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.98, 0.13, 0.15))),
-                MeshMaterial3d(body_blue),
-                Transform::from_xyz(0.0, 3.96, 0.98),
-            ));
-
-            // 4 Industrial Tires with metallic rims
-            let wheel_mesh = meshes.add(Cylinder::new(0.28, 0.22));
-            let rim_mesh = meshes.add(Cylinder::new(0.15, 0.24));
+            // Wide drive tyres under the mast, narrower steer tyres under the counterweight
+            let axle = Quat::from_rotation_y(FRAC_PI_2);
             for wx in [-0.62_f32, 0.62] {
-                for wz in [-0.66_f32, 0.64] {
-                    fl.spawn((
-                        Mesh3d(wheel_mesh.clone()),
-                        MeshMaterial3d(steel_dark.clone()),
-                        Transform::from_xyz(wx, 0.28, wz)
-                            .with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
-                    ));
-                    fl.spawn((
-                        Mesh3d(rim_mesh.clone()),
-                        MeshMaterial3d(rim_silver.clone()),
-                        Transform::from_xyz(wx, 0.28, wz)
-                            .with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
-                    ));
-                }
+                fl.spawn((
+                    Mesh3d(a.drive_wheel.clone()),
+                    MeshMaterial3d(a.chrome.clone()),
+                    Transform::from_xyz(wx, 0.30, 0.64).with_rotation(axle),
+                ));
+                fl.spawn((
+                    Mesh3d(a.steer_wheel.clone()),
+                    MeshMaterial3d(a.chrome.clone()),
+                    Transform::from_xyz(wx * 0.92, 0.25, -0.66).with_rotation(axle),
+                ));
             }
         })
         .id();
