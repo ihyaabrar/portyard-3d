@@ -374,6 +374,7 @@ fn spawn_warehouse_details(
         x += 0.9;
     }
     commands.spawn((
+        bevy::light::NotShadowCaster,
         Mesh3d(meshes.add(k.build())),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: Color::WHITE,

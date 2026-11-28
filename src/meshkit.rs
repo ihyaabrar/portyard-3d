@@ -373,18 +373,14 @@ pub fn container(len: f32, height: f32, width: f32) -> Mesh {
     let (hl, hh, hw) = (len * 0.5, height * 0.5, width * 0.5);
     let mut k = Kit::new();
     k.cube(Vec3::new(len - 0.1, height - 0.16, width - 0.08), Vec3::ZERO, body);
-    // Vertical corrugations on both long walls and the roof stiffeners
-    let ribs = ((len / 0.32) as usize).max(6);
+    // Vertical corrugations on both long walls
+    let ribs = ((len / 0.55) as usize).max(5);
     let pitch = (len - 0.5) / ribs as f32;
     for r in 0..ribs {
         let x = -hl + 0.25 + pitch * (r as f32 + 0.5);
         for side in [-1.0_f32, 1.0] {
             k.cube(Vec3::new(pitch * 0.45, height - 0.34, 0.05), Vec3::new(x, 0.0, side * hw), body);
         }
-    }
-    for r in 0..(ribs / 2) {
-        let x = -hl + 0.4 + (len - 0.8) * (r as f32 + 0.5) / (ribs / 2) as f32;
-        k.cube(Vec3::new(0.08, 0.04, width - 0.2), Vec3::new(x, hh - 0.05, 0.0), body);
     }
     // Top and bottom side rails, end cross members
     for y in [-hh + 0.07, hh - 0.07] {

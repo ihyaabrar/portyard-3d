@@ -34,6 +34,7 @@ pub fn spawn_building_details(
     lighthouse(&mut k, &mut g);
 
     commands.spawn((
+        bevy::light::NotShadowCaster,
         Mesh3d(meshes.add(k.build())),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: Color::WHITE,
@@ -43,6 +44,7 @@ pub fn spawn_building_details(
         })),
     ));
     commands.spawn((
+        bevy::light::NotShadowCaster,
         Mesh3d(meshes.add(g.build())),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: Color::srgb(0.12, 0.34, 0.54),

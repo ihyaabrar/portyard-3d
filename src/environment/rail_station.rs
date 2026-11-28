@@ -95,12 +95,9 @@ pub fn spawn_rail_station_and_oil_terminal(
         k.bevel(Vec3::new(260.0, 0.34, 4.6), 0.28, Transform::from_xyz(0.0, 0.02, 0.0), ballast);
         for i in -58..=58 {
             let x = i as f32 * 2.2;
-            k.bevel(Vec3::new(0.28, 0.12, 2.6), 0.02, Transform::from_xyz(x, 0.19, 0.0), sleeper);
+            k.cube(Vec3::new(0.28, 0.12, 2.6), Vec3::new(x, 0.19, 0.0), sleeper);
             for rz in [-0.78_f32, 0.78] {
                 k.cube(Vec3::new(0.26, 0.02, 0.36), Vec3::new(x, 0.25, rz), plate);
-                for dz in [-0.12_f32, 0.12] {
-                    k.cube(Vec3::new(0.06, 0.04, 0.05), Vec3::new(x, 0.275, rz + dz), plate);
-                }
             }
         }
         for rz in [-0.78_f32, 0.78] {
@@ -118,6 +115,7 @@ pub fn spawn_rail_station_and_oil_terminal(
     });
     for track_z in [MAIN_TRACK_Z, SIDING_TRACK_Z] {
         commands.spawn((
+            bevy::light::NotShadowCaster,
             Mesh3d(track_mesh.clone()),
             MeshMaterial3d(track_mat.clone()),
             Transform::from_xyz(0.0, 0.0, track_z),

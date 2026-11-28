@@ -175,8 +175,8 @@ fn rack_unit_mesh(tier_heights: &[f32; 3]) -> Mesh {
             k.cube(Vec3::new(0.14, 5.2, 0.14), Vec3::new(ux, 2.6, uz), blue);
             k.cube(Vec3::new(0.24, 0.02, 0.22), Vec3::new(ux, 0.01, uz), galv);
             // Slot perforations on the aisle face
-            for h in 0..24 {
-                let y = 0.3 + h as f32 * 0.2;
+            for h in 0..12 {
+                let y = 0.3 + h as f32 * 0.4;
                 k.cube(Vec3::new(0.04, 0.07, 0.004), Vec3::new(ux, y, uz - 0.072), hole);
             }
         }

@@ -158,6 +158,7 @@ pub fn spawn_ground_and_port(
             }
         }
         commands.spawn((
+            bevy::light::NotShadowCaster,
             Mesh3d(meshes.add(k.build())),
             MeshMaterial3d(materials.add(StandardMaterial {
                 base_color: Color::WHITE,
@@ -307,7 +308,7 @@ fn spawn_road_furniture(
             let seg_end = (x + 4.0).min(x1);
             let mid = (x + seg_end) * 0.5;
             if !(gaps && near_avenue(mid)) {
-                k.bevel(Vec3::new(seg_end - x - 0.04, 0.15, 0.22), 0.03, Transform::from_xyz(mid, 0.075, z), kerb);
+                k.cube(Vec3::new(seg_end - x - 0.04, 0.15, 0.22), Vec3::new(mid, 0.075, z), kerb);
             }
             x = seg_end;
         }
@@ -320,7 +321,7 @@ fn spawn_road_furniture(
         for side in [-1.0_f32, 1.0] {
             let x = ax + side * 3.02;
             for (z0, z1) in [(5.9_f32, 27.7_f32), (34.3, 65.1)] {
-                k.bevel(Vec3::new(0.22, 0.15, z1 - z0), 0.03, Transform::from_xyz(x, 0.075, (z0 + z1) * 0.5), kerb);
+                k.cube(Vec3::new(0.22, 0.15, z1 - z0), Vec3::new(x, 0.075, (z0 + z1) * 0.5), kerb);
             }
         }
     }
@@ -432,6 +433,7 @@ fn spawn_road_furniture(
     }
 
     commands.spawn((
+        bevy::light::NotShadowCaster,
         Mesh3d(meshes.add(k.build())),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: Color::WHITE,
@@ -441,6 +443,7 @@ fn spawn_road_furniture(
         })),
     ));
     commands.spawn((
+        bevy::light::NotShadowCaster,
         Mesh3d(meshes.add(lamp_heads.build())),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.97, 0.88),
@@ -477,7 +480,7 @@ fn spawn_trees(
         (Vec3::new(-0.3, 2.4, 0.7), 0.8, leaf_a),
     ] {
         broad.part(
-            Sphere::new(r).mesh().ico(2).unwrap(),
+            Sphere::new(r).mesh().ico(1).unwrap(),
             Transform::from_translation(p).with_scale(Vec3::new(1.0, 0.82, 1.0)),
             c,
         );

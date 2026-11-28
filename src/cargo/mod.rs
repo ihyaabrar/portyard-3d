@@ -58,7 +58,7 @@ impl CargoAssets {
             for (ix, x) in [-0.31_f32, 0.0, 0.31].into_iter().enumerate() {
                 for (iz, z) in [-0.21_f32, 0.21].into_iter().enumerate() {
                     let tone = if (ix + iz + layer) % 2 == 0 { carton } else { carton_alt };
-                    boxes.bevel(Vec3::new(0.30, h, 0.41), 0.012, Transform::from_xyz(x, y, z), tone);
+                    boxes.cube(Vec3::new(0.30, h, 0.41), Vec3::new(x, y, z), tone);
                     boxes.cube(Vec3::new(0.30, 0.005, 0.07), Vec3::new(x, y + h * 0.5, z), tape);
                     if layer == 0 {
                         boxes.cube(Vec3::new(0.14, 0.09, 0.004), Vec3::new(x, y + 0.04, z + 0.207 * z.signum()), label);
