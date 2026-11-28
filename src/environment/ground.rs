@@ -255,6 +255,176 @@ pub fn spawn_ground_and_port(
 
     // Expanded Port Container Yard Stacks (ribbed multi-tier blocks on West & East quay)
     spawn_quay_container_stacks(&mut commands, &mut meshes, &mut materials);
+    spawn_road_furniture(&mut commands, &mut meshes, &mut materials);
+}
+
+/// Kerbs, drains, edge and centre lines, zebra crossings, stop lines, lane arrows,
+/// street lights and signs for the yard road network, merged into two meshes.
+fn spawn_road_furniture(
+    commands: &mut Commands,
+    meshes: &mut ResMut<Assets<Mesh>>,
+    materials: &mut ResMut<Assets<StandardMaterial>>,
+) {
+    use crate::meshkit::Kit;
+    let kerb = Color::srgb(0.78, 0.80, 0.83);
+    let paint_white = Color::srgb(0.97, 0.98, 1.0);
+    let grate = Color::srgb(0.16, 0.18, 0.20);
+    let pole = Color::srgb(0.42, 0.47, 0.53);
+    let red = Color::srgb(0.82, 0.12, 0.12);
+    let sign_blue = Color::srgb(0.04, 0.36, 0.66);
+    let y_line = 0.036;
+    let avenue_xs = [-24.0_f32, 24.0];
+    let near_avenue = |x: f32| avenue_xs.iter().any(|ax| (x - ax).abs() < 3.4);
+
+    let mut k = Kit::new();
+    // Kerbs and drain grates along an x-running road edge, broken where avenues cross
+    let kerb_x = |k: &mut Kit, z: f32, x0: f32, x1: f32, gaps: bool| {
+        let mut x = x0;
+        while x < x1 {
+            let seg_end = (x + 4.0).min(x1);
+            let mid = (x + seg_end) * 0.5;
+            if !(gaps && near_avenue(mid)) {
+                k.bevel(Vec3::new(seg_end - x - 0.04, 0.15, 0.22), 0.03, Transform::from_xyz(mid, 0.075, z), kerb);
+            }
+            x = seg_end;
+        }
+    };
+    kerb_x(&mut k, -0.82, -89.0, 89.0, false);
+    for z in [27.88_f32, 34.12, 65.28, 71.72] {
+        kerb_x(&mut k, z, -83.0, 83.0, true);
+    }
+    for ax in avenue_xs {
+        for side in [-1.0_f32, 1.0] {
+            let x = ax + side * 3.02;
+            for (z0, z1) in [(5.9_f32, 27.7_f32), (34.3, 65.1)] {
+                k.bevel(Vec3::new(0.22, 0.15, z1 - z0), 0.03, Transform::from_xyz(x, 0.075, (z0 + z1) * 0.5), kerb);
+            }
+        }
+    }
+    for z in [28.25_f32, 33.75, 65.75, 71.25] {
+        let mut x = -78.0;
+        while x <= 78.0 {
+            if !near_avenue(x) {
+                k.cube(Vec3::new(0.55, 0.02, 0.32), Vec3::new(x, 0.03, z), grate);
+            }
+            x += 15.0;
+        }
+    }
+
+    // Solid edge lines, dashed centre lines on the access road and avenues
+    for z in [28.35_f32, 33.65, 65.75, 71.25] {
+        for (x0, x1) in [(-82.0_f32, -27.4_f32), (-20.6, 20.6), (27.4, 82.0)] {
+            k.cube(Vec3::new(x1 - x0, 0.016, 0.12), Vec3::new((x0 + x1) * 0.5, y_line, z), paint_white);
+        }
+    }
+    let mut x = -80.0;
+    while x <= 80.0 {
+        if !near_avenue(x) {
+            k.cube(Vec3::new(2.4, 0.016, 0.14), Vec3::new(x, y_line, 68.5), paint_white);
+        }
+        x += 4.8;
+    }
+    for ax in avenue_xs {
+        let mut z = 8.0;
+        while z <= 64.0 {
+            if !(27.0..35.0).contains(&z) {
+                k.cube(Vec3::new(0.14, 0.016, 2.2), Vec3::new(ax, y_line, z), paint_white);
+            }
+            z += 4.6;
+        }
+        // Zebra crossings either side of the ring road junction, stop lines on the avenue
+        for side in [-1.0_f32, 1.0] {
+            let cx = ax + side * 5.0;
+            for s in 0..6 {
+                k.cube(Vec3::new(2.2, 0.016, 0.45), Vec3::new(cx, y_line, 28.75 + s as f32 * 0.9), paint_white);
+            }
+        }
+        k.cube(Vec3::new(2.6, 0.016, 0.32), Vec3::new(ax - 1.45, y_line, 26.6), paint_white);
+        k.cube(Vec3::new(2.6, 0.016, 0.32), Vec3::new(ax + 1.45, y_line, 35.4), paint_white);
+    }
+    // Lane arrows: shaft plus two angled head bars
+    let arrow = |k: &mut Kit, x: f32, z: f32, dir: f32| {
+        k.cube(Vec3::new(2.0, 0.016, 0.22), Vec3::new(x, y_line, z), paint_white);
+        for s in [-1.0_f32, 1.0] {
+            k.part(
+                Cuboid::new(1.0, 0.016, 0.22),
+                Transform::from_xyz(x + dir * 1.15, y_line, z + s * 0.3)
+                    .with_rotation(Quat::from_rotation_y(s * dir * 0.75)),
+                paint_white,
+            );
+        }
+    };
+    for x in [-60.0_f32, -40.0, 40.0, 60.0] {
+        arrow(&mut k, x, 1.0, 1.0);
+        arrow(&mut k, x, 4.0, -1.0);
+        arrow(&mut k, x, 29.5, -1.0);
+        arrow(&mut k, x, 32.5, 1.0);
+    }
+
+    // Street lights along the ring road and access road, arm reaching over the carriageway
+    let mut lamp_heads = Kit::new();
+    let light_xs = [-72.0_f32, -56.0, -40.0, -8.0, 8.0, 40.0, 56.0, 72.0];
+    for (z, dir) in [(27.35_f32, 1.0_f32), (64.75, 1.0)] {
+        for x in light_xs {
+            k.rod_y(0.09, 7.5, Vec3::new(x, 3.75, z), pole);
+            k.rod_y(0.16, 0.5, Vec3::new(x, 0.25, z), pole);
+            k.rod_z(0.05, 1.6, Vec3::new(x, 7.45, z + dir * 0.8), pole);
+            k.bevel(Vec3::new(0.34, 0.12, 0.7), 0.04, Transform::from_xyz(x, 7.42, z + dir * 1.75), pole);
+            lamp_heads.cube(Vec3::new(0.26, 0.03, 0.56), Vec3::new(x, 7.35, z + dir * 1.75), Color::WHITE);
+        }
+    }
+
+    // Stop signs at the avenue junctions, speed limit and direction signs at the gate road
+    for ax in avenue_xs {
+        for (sx, sz, face) in [(ax - 3.6, 26.9_f32, 1.0_f32), (ax + 3.6, 35.1, -1.0)] {
+            k.rod_y(0.05, 2.4, Vec3::new(sx, 1.2, sz), pole);
+            let face_rot = Quat::from_rotation_x(face * std::f32::consts::FRAC_PI_2)
+                * Quat::from_rotation_y(std::f32::consts::PI / 8.0);
+            k.part(
+                Cylinder::new(0.38, 0.03).mesh().resolution(8),
+                Transform::from_xyz(sx, 2.4, sz + face * 0.05).with_rotation(face_rot),
+                paint_white,
+            );
+            k.part(
+                Cylinder::new(0.34, 0.04).mesh().resolution(8),
+                Transform::from_xyz(sx, 2.4, sz + face * 0.06).with_rotation(face_rot),
+                red,
+            );
+        }
+    }
+    for (x, z) in [(-86.0_f32, -1.4_f32), (86.0, -1.4)] {
+        k.rod_y(0.05, 2.4, Vec3::new(x, 1.2, z), pole);
+        k.rod_x(0.36, 0.03, Vec3::new(x, 2.45, z), paint_white);
+        k.part(
+            Torus::new(0.28, 0.36).mesh().minor_resolution(6).major_resolution(20),
+            Transform::from_xyz(x, 2.45, z).with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+            red,
+        );
+        for dx in [-0.6_f32, 0.6] {
+            k.rod_y(0.05, 2.9, Vec3::new(x + dx, 1.45, z - 1.2), pole);
+        }
+        k.cube(Vec3::new(1.6, 0.7, 0.04), Vec3::new(x, 2.7, z - 1.2), sign_blue);
+        k.cube(Vec3::new(1.45, 0.05, 0.045), Vec3::new(x, 2.55, z - 1.2), paint_white);
+        k.cube(Vec3::new(0.8, 0.05, 0.045), Vec3::new(x - 0.3, 2.8, z - 1.2), paint_white);
+    }
+
+    commands.spawn((
+        Mesh3d(meshes.add(k.build())),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::WHITE,
+            perceptual_roughness: 0.75,
+            metallic: 0.1,
+            ..default()
+        })),
+    ));
+    commands.spawn((
+        Mesh3d(meshes.add(lamp_heads.build())),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.97, 0.88),
+            emissive: LinearRgba::new(1.2, 1.1, 0.8, 1.0),
+            ..default()
+        })),
+    ));
 }
 
 fn spawn_trees(

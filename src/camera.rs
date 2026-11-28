@@ -148,7 +148,8 @@ fn apply_camera_presets(
             cam.target_focus = Vec3::new(-1.2, 1.5, 4.0);
             cam.target_yaw = 0.48;
             cam.target_pitch = 0.46;
-            cam.target_radius = 14.5;
+            // Keeps the eye below the warehouse roof purlins (y 7.6) so they don't fill the view
+            cam.target_radius = 12.5;
         }
         CameraPreset::WarehouseRacks => {
             cam.target_focus = Vec3::new(0.0, 2.2, 14.5);

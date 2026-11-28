@@ -209,8 +209,8 @@ pub fn spawn_warehouse(
     ));
 
     // 5. Upgraded Dual-Lane Security Gatehouse & Truck Weighbridge (X = -20.5, Z = +2.5..+7.2)
-    let safety_red = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.86, 0.18, 0.16),
+    let barrier_mat = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
         perceptual_roughness: 0.4,
         ..default()
     });
@@ -252,12 +252,14 @@ pub fn spawn_warehouse(
             ));
             // Raised red-white barrier arm
             gate.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.12, 3.2, 0.12))),
-                MeshMaterial3d(safety_red),
+                Mesh3d(meshes.add(barrier_arm_mesh())),
+                MeshMaterial3d(barrier_mat),
                 Transform::from_xyz(1.5, 2.4, -1.6)
                     .with_rotation(Quat::from_rotation_x(-0.22)),
             ));
         });
+
+    spawn_warehouse_details(&mut commands, &mut meshes, &mut materials);
 
     // 6. Extended Yard Floodlight Poles (for Sunset & Night modes)
     let pole_mesh = meshes.add(Cylinder::new(0.15, 10.5));
@@ -307,6 +309,90 @@ pub fn spawn_warehouse(
                 ));
             });
     }
+}
+
+/// Roll-up doors parked high in the four front bays, corner guard posts, fire cabinets,
+/// a hatched pedestrian walkway and bay number plates.
+fn spawn_warehouse_details(
+    commands: &mut Commands,
+    meshes: &mut ResMut<Assets<Mesh>>,
+    materials: &mut ResMut<Assets<StandardMaterial>>,
+) {
+    use crate::meshkit::Kit;
+    let slat = Color::srgb(0.80, 0.84, 0.88);
+    let slat_line = Color::srgb(0.62, 0.67, 0.72);
+    let blue = Color::srgb(0.02, 0.41, 0.64);
+    let yellow = Color::srgb(0.96, 0.78, 0.10);
+    let black = Color::srgb(0.08, 0.09, 0.10);
+    let red = Color::srgb(0.84, 0.14, 0.12);
+    let white = Color::srgb(0.97, 0.98, 1.0);
+    let mut k = Kit::new();
+    let bays = [(-15.4_f32, -7.7_f32), (-7.7, 0.0), (0.0, 7.7), (7.7, 15.4)];
+    for (i, (x0, x1)) in bays.into_iter().enumerate() {
+        let w = x1 - x0 - 0.55;
+        let cx = (x0 + x1) * 0.5;
+        // Coil housing under the header and the raised curtain with its slat lines
+        k.bevel(Vec3::new(w, 0.55, 0.6), 0.08, Transform::from_xyz(cx, 6.45, 7.95), blue);
+        k.cube(Vec3::new(w - 0.1, 1.0, 0.06), Vec3::new(cx, 5.7, 7.98), slat);
+        for l in 0..6 {
+            k.cube(Vec3::new(w - 0.1, 0.02, 0.07), Vec3::new(cx, 5.25 + l as f32 * 0.17, 7.98), slat_line);
+        }
+        k.cube(Vec3::new(w - 0.1, 0.08, 0.1), Vec3::new(cx, 5.2, 7.98), black);
+        for gx in [x0 + 0.3, x1 - 0.3] {
+            k.cube(Vec3::new(0.08, 6.1, 0.12), Vec3::new(gx, 3.05, 7.95), slat_line);
+        }
+        // Bay number plate: white square with a dark mark per bay index
+        k.cube(Vec3::new(0.7, 0.7, 0.04), Vec3::new(cx, 7.25, 7.3), white);
+        for n in 0..=i {
+            k.cube(Vec3::new(0.08, 0.36, 0.045), Vec3::new(cx - 0.15 * i as f32 + 0.3 * n as f32, 7.25, 7.28), black);
+        }
+    }
+    // Guard posts at the outer front corners, striped yellow and black
+    for x in [-15.1_f32, 15.1] {
+        k.rod_y(0.13, 1.1, Vec3::new(x, 0.55, 7.0), yellow);
+        for b in 0..2 {
+            k.rod_y(0.135, 0.12, Vec3::new(x, 0.4 + b as f32 * 0.4, 7.0), black);
+        }
+        k.part(Sphere::new(0.13).mesh().uv(10, 6), Transform::from_xyz(x, 1.1, 7.0), yellow);
+    }
+    // Fire extinguisher cabinets on the back wall columns
+    for x in [-7.7_f32, 7.7] {
+        k.bevel(Vec3::new(0.5, 0.8, 0.22), 0.03, Transform::from_xyz(x, 1.4, 21.9), red);
+        k.cube(Vec3::new(0.36, 0.5, 0.01), Vec3::new(x, 1.45, 21.785), white);
+    }
+    // Hatched pedestrian walkway along the back wall
+    for z in [20.9_f32, 21.9] {
+        k.cube(Vec3::new(29.0, 0.015, 0.1), Vec3::new(0.0, 0.08, z), yellow);
+    }
+    let mut x = -14.0;
+    while x <= 14.0 {
+        k.part(
+            Cuboid::new(0.12, 0.015, 1.1),
+            Transform::from_xyz(x, 0.078, 21.4).with_rotation(Quat::from_rotation_y(0.6)),
+            yellow,
+        );
+        x += 0.9;
+    }
+    commands.spawn((
+        Mesh3d(meshes.add(k.build())),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::WHITE,
+            perceptual_roughness: 0.5,
+            metallic: 0.3,
+            ..default()
+        })),
+    ));
+}
+
+/// Red and white striped barrier arm.
+fn barrier_arm_mesh() -> Mesh {
+    use crate::meshkit::Kit;
+    let mut k = Kit::new();
+    for s in 0..8 {
+        let color = if s % 2 == 0 { Color::srgb(0.86, 0.18, 0.16) } else { Color::srgb(0.97, 0.98, 1.0) };
+        k.cube(Vec3::new(0.12, 0.4, 0.12), Vec3::new(0.0, -1.4 + s as f32 * 0.4, 0.0), color);
+    }
+    k.build()
 }
 
 pub fn update_dock_status_light(

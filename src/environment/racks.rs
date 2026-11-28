@@ -113,21 +113,9 @@ pub fn spawn_storage_racks(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut registry: ResMut<RackRegistry>,
 ) {
-    let upright_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.02, 0.38, 0.62), // Maritime Blue steel uprights
-        perceptual_roughness: 0.38,
-        metallic: 0.6,
-        ..default()
-    });
-    let beam_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.95, 0.56, 0.12), // High-vis industrial orange beams
-        perceptual_roughness: 0.4,
-        metallic: 0.3,
-        ..default()
-    });
-    let deck_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.86, 0.90, 0.94), // Clean galvanized light steel deck
-        perceptual_roughness: 0.55,
+    let rack_mat = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        perceptual_roughness: 0.42,
         metallic: 0.45,
         ..default()
     });
@@ -142,54 +130,14 @@ pub fn spawn_storage_racks(
 
     let tier_heights = [0.18_f32, 1.85_f32, 3.52_f32];
     let bay_offsets_x = [-1.65_f32, 1.65_f32];
-
-    let upright_mesh = meshes.add(Cuboid::new(0.14, 5.2, 0.14));
-    let cross_beam_mesh = meshes.add(Cuboid::new(6.8, 0.14, 0.10));
-    let side_brace_mesh = meshes.add(Cuboid::new(0.10, 0.10, 1.65));
-    let deck_mesh = meshes.add(Cuboid::new(3.1, 0.06, 1.55));
+    let rack_mesh = meshes.add(rack_unit_mesh(&tier_heights));
 
     for (unit_name, cx, cz) in units {
-        // Spawn physical rack steel frame
-        commands
-            .spawn((Transform::from_xyz(cx, 0.0, cz), Visibility::default()))
-            .with_children(|rack| {
-                // 6 upright posts (left, center, right x front & back)
-                for ux in [-3.35_f32, 0.0, 3.35] {
-                    for uz in [-0.82_f32, 0.82] {
-                        rack.spawn((
-                            Mesh3d(upright_mesh.clone()),
-                            MeshMaterial3d(upright_mat.clone()),
-                            Transform::from_xyz(ux, 2.6, uz),
-                        ));
-                    }
-                    // Side horizontal braces per tier
-                    for &ty in &tier_heights {
-                        rack.spawn((
-                            Mesh3d(side_brace_mesh.clone()),
-                            MeshMaterial3d(upright_mat.clone()),
-                            Transform::from_xyz(ux, ty, 0.0),
-                        ));
-                    }
-                }
-
-                // Horizontal orange beams & steel shelf decks per tier
-                for &ty in &tier_heights {
-                    for bz in [-0.80_f32, 0.80] {
-                        rack.spawn((
-                            Mesh3d(cross_beam_mesh.clone()),
-                            MeshMaterial3d(beam_mat.clone()),
-                            Transform::from_xyz(0.0, ty, bz),
-                        ));
-                    }
-                    for &bx in &bay_offsets_x {
-                        rack.spawn((
-                            Mesh3d(deck_mesh.clone()),
-                            MeshMaterial3d(deck_mat.clone()),
-                            Transform::from_xyz(bx, ty + 0.03, 0.0),
-                        ));
-                    }
-                }
-            });
+        commands.spawn((
+            Mesh3d(rack_mesh.clone()),
+            MeshMaterial3d(rack_mat.clone()),
+            Transform::from_xyz(cx, 0.0, cz),
+        ));
 
         // Register 6 logical slots for this rack unit
         for (tier_idx, &ty) in tier_heights.iter().enumerate() {
@@ -207,6 +155,78 @@ pub fn spawn_storage_racks(
             }
         }
     }
+}
+
+/// One selective pallet rack unit (2 bays x 3 levels): perforated uprights with zig-zag
+/// frame bracing and foot plates, step beams with connectors, decking, column guards
+/// and location labels.
+fn rack_unit_mesh(tier_heights: &[f32; 3]) -> Mesh {
+    use crate::meshkit::Kit;
+    let blue = Color::srgb(0.02, 0.38, 0.62);
+    let orange = Color::srgb(0.95, 0.56, 0.12);
+    let galv = Color::srgb(0.86, 0.90, 0.94);
+    let hole = Color::srgb(0.05, 0.10, 0.16);
+    let yellow = Color::srgb(0.96, 0.78, 0.10);
+    let black = Color::srgb(0.08, 0.09, 0.10);
+    let white = Color::srgb(0.97, 0.98, 1.0);
+    let mut k = Kit::new();
+    for ux in [-3.35_f32, 0.0, 3.35] {
+        for uz in [-0.82_f32, 0.82] {
+            k.cube(Vec3::new(0.14, 5.2, 0.14), Vec3::new(ux, 2.6, uz), blue);
+            k.cube(Vec3::new(0.24, 0.02, 0.22), Vec3::new(ux, 0.01, uz), galv);
+            // Slot perforations on the aisle face
+            for h in 0..24 {
+                let y = 0.3 + h as f32 * 0.2;
+                k.cube(Vec3::new(0.04, 0.07, 0.004), Vec3::new(ux, y, uz - 0.072), hole);
+            }
+        }
+        // Frame horizontals and diagonals zig-zagging between the front and back uprights
+        let mut y = 0.25_f32;
+        let mut up = true;
+        k.cube(Vec3::new(0.06, 0.06, 1.5), Vec3::new(ux, y, 0.0), blue);
+        while y < 4.6 {
+            let dy = 0.8;
+            let len = (dy * dy + 1.5 * 1.5_f32).sqrt();
+            let angle = (dy / 1.5).atan();
+            k.part(
+                Cuboid::new(0.05, 0.05, len),
+                Transform::from_xyz(ux, y + dy * 0.5, 0.0)
+                    .with_rotation(Quat::from_rotation_x(if up { -angle } else { angle })),
+                blue,
+            );
+            y += dy;
+            up = !up;
+        }
+        k.cube(Vec3::new(0.06, 0.06, 1.5), Vec3::new(ux, 5.05, 0.0), blue);
+        // Yellow column guard with black chevrons on the aisle side
+        k.bevel(Vec3::new(0.30, 0.42, 0.16), 0.03, Transform::from_xyz(ux, 0.21, -0.98), yellow);
+        for b in 0..2 {
+            k.cube(Vec3::new(0.31, 0.06, 0.165), Vec3::new(ux, 0.12 + b as f32 * 0.16, -0.98), black);
+        }
+    }
+    for &ty in tier_heights {
+        for bz in [-0.80_f32, 0.80] {
+            k.cube(Vec3::new(6.8, 0.14, 0.10), Vec3::new(0.0, ty, bz), orange);
+            k.cube(Vec3::new(6.8, 0.03, 0.06), Vec3::new(0.0, ty + 0.08, bz + 0.02 * bz.signum()), orange);
+            for ux in [-3.35_f32, 0.0, 3.35] {
+                k.cube(Vec3::new(0.22, 0.26, 0.11), Vec3::new(ux, ty - 0.02, bz), Color::srgb(0.82, 0.48, 0.10));
+            }
+        }
+        for bx in [-1.65_f32, 1.65] {
+            // Mesh deck: frame plate plus support channels underneath
+            k.cube(Vec3::new(3.1, 0.03, 1.55), Vec3::new(bx, ty + 0.045, 0.0), galv);
+            for s in 0..3 {
+                k.cube(Vec3::new(0.06, 0.05, 1.55), Vec3::new(bx - 1.0 + s as f32, ty + 0.005, 0.0), galv);
+            }
+            for g in 0..9 {
+                k.cube(Vec3::new(3.1, 0.006, 0.02), Vec3::new(bx, ty + 0.062, -0.7 + g as f32 * 0.175), Color::srgb(0.70, 0.74, 0.78));
+            }
+            // Location label on the front beam
+            k.cube(Vec3::new(0.34, 0.10, 0.006), Vec3::new(bx, ty, -0.856), white);
+            k.cube(Vec3::new(0.24, 0.03, 0.007), Vec3::new(bx, ty, -0.857), black);
+        }
+    }
+    k.build()
 }
 
 #[cfg(test)]

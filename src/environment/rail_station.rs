@@ -27,16 +27,6 @@ pub fn spawn_rail_station_and_oil_terminal(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let ballast_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.56, 0.59, 0.63),
-        perceptual_roughness: 0.96,
-        ..default()
-    });
-    let sleeper_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.36, 0.30, 0.25),
-        perceptual_roughness: 0.90,
-        ..default()
-    });
     let rail_steel = materials.add(StandardMaterial {
         base_color: Color::srgb(0.76, 0.80, 0.85),
         metallic: 0.90,
@@ -92,31 +82,74 @@ pub fn spawn_rail_station_and_oil_terminal(
     // =========================================================================
     // 1. DUAL FREIGHT RAILWAY TRACKS (260m East-West, Z = 81.2 & Z = 87.2)
     // =========================================================================
-    let ballast_mesh = meshes.add(Cuboid::new(260.0, 0.22, 4.4));
-    let rail_mesh = meshes.add(Cuboid::new(260.0, 0.16, 0.12));
-    let sleeper_mesh = meshes.add(Cuboid::new(0.28, 0.12, 2.7));
-
+    // Each track: sloped ballast bed, concrete sleepers with base plates and clips,
+    // flat-bottom rails (foot, web, head). One shared mesh per track.
+    let track_mesh = {
+        use crate::meshkit::Kit;
+        let ballast = Color::srgb(0.56, 0.59, 0.63);
+        let sleeper = Color::srgb(0.70, 0.71, 0.70);
+        let plate = Color::srgb(0.30, 0.31, 0.32);
+        let rust = Color::srgb(0.42, 0.34, 0.28);
+        let head = Color::srgb(0.80, 0.83, 0.87);
+        let mut k = Kit::new();
+        k.bevel(Vec3::new(260.0, 0.34, 4.6), 0.28, Transform::from_xyz(0.0, 0.02, 0.0), ballast);
+        for i in -58..=58 {
+            let x = i as f32 * 2.2;
+            k.bevel(Vec3::new(0.28, 0.12, 2.6), 0.02, Transform::from_xyz(x, 0.19, 0.0), sleeper);
+            for rz in [-0.78_f32, 0.78] {
+                k.cube(Vec3::new(0.26, 0.02, 0.36), Vec3::new(x, 0.25, rz), plate);
+                for dz in [-0.12_f32, 0.12] {
+                    k.cube(Vec3::new(0.06, 0.04, 0.05), Vec3::new(x, 0.275, rz + dz), plate);
+                }
+            }
+        }
+        for rz in [-0.78_f32, 0.78] {
+            k.cube(Vec3::new(260.0, 0.02, 0.15), Vec3::new(0.0, 0.27, rz), rust);
+            k.cube(Vec3::new(260.0, 0.02, 0.03), Vec3::new(0.0, 0.29, rz), rust);
+            k.cube(Vec3::new(260.0, 0.035, 0.075), Vec3::new(0.0, 0.3175, rz), head);
+        }
+        meshes.add(k.build())
+    };
+    let track_mat = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        perceptual_roughness: 0.8,
+        metallic: 0.25,
+        ..default()
+    });
     for track_z in [MAIN_TRACK_Z, SIDING_TRACK_Z] {
         commands.spawn((
-            Mesh3d(ballast_mesh.clone()),
-            MeshMaterial3d(ballast_mat.clone()),
-            Transform::from_xyz(0.0, 0.08, track_z),
+            Mesh3d(track_mesh.clone()),
+            MeshMaterial3d(track_mat.clone()),
+            Transform::from_xyz(0.0, 0.0, track_z),
         ));
-        for rz in [-0.78_f32, 0.78] {
-            commands.spawn((
-                Mesh3d(rail_mesh.clone()),
-                MeshMaterial3d(rail_steel.clone()),
-                Transform::from_xyz(0.0, 0.26, track_z + rz),
-            ));
+    }
+    // Buffer stops closing both ends of the siding
+    {
+        use crate::meshkit::Kit;
+        let red = Color::srgb(0.82, 0.16, 0.14);
+        let white = Color::srgb(0.97, 0.98, 1.0);
+        let dark = Color::srgb(0.18, 0.22, 0.27);
+        let mut k = Kit::new();
+        for (x, dir) in [(-127.5_f32, 1.0_f32), (127.5, -1.0)] {
+            k.bevel(Vec3::new(0.6, 1.1, 2.6), 0.06, Transform::from_xyz(x, 0.85, 0.0), red);
+            for b in 0..3 {
+                k.cube(Vec3::new(0.62, 0.14, 2.62), Vec3::new(x, 0.5 + b as f32 * 0.32, 0.0), white);
+            }
+            for rz in [-0.78_f32, 0.78] {
+                k.part(
+                    Cuboid::new(1.8, 0.12, 0.12),
+                    Transform::from_xyz(x - dir * 0.9, 0.6, rz).with_rotation(Quat::from_rotation_z(dir * 0.45)),
+                    dark,
+                );
+                k.rod_x(0.2, 0.4, Vec3::new(x + dir * 0.5, 0.95, rz), dark);
+                k.rod_x(0.26, 0.06, Vec3::new(x + dir * 0.72, 0.95, rz), Color::srgb(0.95, 0.70, 0.1));
+            }
         }
-        // Sleepers spaced cleanly every 2.2m across 256m
-        for i in -58..=58 {
-            commands.spawn((
-                Mesh3d(sleeper_mesh.clone()),
-                MeshMaterial3d(sleeper_mat.clone()),
-                Transform::from_xyz(i as f32 * 2.2, 0.19, track_z),
-            ));
-        }
+        commands.spawn((
+            Mesh3d(meshes.add(k.build())),
+            MeshMaterial3d(track_mat),
+            Transform::from_xyz(0.0, 0.0, SIDING_TRACK_Z),
+        ));
     }
 
     // =========================================================================
