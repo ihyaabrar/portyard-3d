@@ -9,7 +9,8 @@ use crate::vehicles::{SpinWheel, VehicleTag};
 
 pub const TRUCK_BAY_X: f32 = -1.5;
 pub const TRUCK_ROAD_Z: f32 = 2.5;
-pub const TRUCK_SPAWN_X: f32 = -28.0;
+/// West of the gatehouse (x -36) so every truck rolls through the gate and weighbridge.
+pub const TRUCK_SPAWN_X: f32 = -46.0;
 pub const TRUCK_EXIT_X: f32 = 30.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -495,7 +495,7 @@ mod tests {
         let n = m.count_vertices();
         assert!(matches!(m.attribute(Mesh::ATTRIBUTE_COLOR), Some(v) if v.len() == n));
         let w = wheel(0.5, 0.3, 0.6, Color::BLACK, Color::WHITE);
-        let (lo, hi) = bounds(&w);
+        let (_, hi) = bounds(&w);
         // Axle on Z: round in X/Y, thin along Z
         assert!((hi.x - 0.5).abs() < 0.02 && (hi.y - 0.5).abs() < 0.02, "radius in XY, got {hi:?}");
         assert!(hi.z < 0.2, "thin along the axle, got {hi:?}");

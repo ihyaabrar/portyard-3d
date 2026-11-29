@@ -305,28 +305,40 @@ fn spawn_road_furniture(
     let y_line = 0.036;
     let avenue_xs = [-24.0_f32, 24.0];
     let near_avenue = |x: f32| avenue_xs.iter().any(|ax| (x - ax).abs() < 3.4);
+    let junctions: Vec<(f32, f32)> = avenue_xs.iter().map(|&ax| (ax, 3.4)).collect();
 
     let mut k = Kit::new();
-    // Kerbs and drain grates along an x-running road edge, broken where avenues cross
-    let kerb_x = |k: &mut Kit, z: f32, x0: f32, x1: f32, gaps: bool| {
+    // Kerbs along an x-running road edge, broken at junctions and driveways (centre, half-width)
+    let kerb_x = |k: &mut Kit, z: f32, x0: f32, x1: f32, gaps: &[(f32, f32)]| {
         let mut x = x0;
         while x < x1 {
             let seg_end = (x + 4.0).min(x1);
             let mid = (x + seg_end) * 0.5;
-            if !(gaps && near_avenue(mid)) {
+            if !gaps.iter().any(|&(c, h)| (mid - c).abs() < h) {
                 k.cube(Vec3::new(seg_end - x - 0.04, 0.15, 0.22), Vec3::new(mid, 0.075, z), kerb);
             }
             x = seg_end;
         }
     };
-    kerb_x(&mut k, -0.82, -89.0, 89.0, false);
-    for z in [27.88_f32, 34.12, 65.28, 71.72] {
-        kerb_x(&mut k, z, -83.0, 83.0, true);
+    kerb_x(&mut k, -0.82, -89.0, 89.0, &[]);
+    for z in [27.88_f32, 65.28, 71.72] {
+        kerb_x(&mut k, z, -83.0, 83.0, &junctions);
     }
+    // Ring road south kerb also opens for the dispatch dock driveway at x 3.5
+    let mut ring_south = junctions.clone();
+    ring_south.push((3.5, 2.6));
+    kerb_x(&mut k, 34.12, -83.0, 83.0, &ring_south);
+    // Avenue kerbs start past the warehouse apron (yard vehicles turn in at z 6-9) and the
+    // west avenue opens at z 39-46 for the tanker's fuel depot driveway
     for ax in avenue_xs {
         for side in [-1.0_f32, 1.0] {
             let x = ax + side * 3.02;
-            for (z0, z1) in [(5.9_f32, 27.7_f32), (34.3, 65.1)] {
+            let runs: &[(f32, f32)] = if ax < 0.0 && side < 0.0 {
+                &[(11.0, 27.7), (34.3, 39.0), (46.0, 65.1)]
+            } else {
+                &[(11.0, 27.7), (34.3, 65.1)]
+            };
+            for &(z0, z1) in runs {
                 k.cube(Vec3::new(0.22, 0.15, z1 - z0), Vec3::new(x, 0.075, (z0 + z1) * 0.5), kerb);
             }
         }
@@ -393,7 +405,7 @@ fn spawn_road_furniture(
 
     // Street lights along the ring road and access road, arm reaching over the carriageway
     let mut lamp_heads = Kit::new();
-    let light_xs = [-72.0_f32, -56.0, -40.0, -8.0, 8.0, 40.0, 56.0, 72.0];
+    let light_xs = [-72.0_f32, -56.0, -12.0, 12.0, 56.0, 72.0];
     for (z, dir) in [(27.35_f32, 1.0_f32), (64.75, 1.0)] {
         for x in light_xs {
             k.rod_y(0.09, 7.5, Vec3::new(x, 3.75, z), pole);
@@ -559,13 +571,13 @@ fn spawn_trees(
     let shrub = meshes.add(shrub.build());
 
     let tree_coords: Vec<(f32, f32)> = vec![
-        (-68.0, 14.0), (-68.0, 24.0), (-68.0, 38.0), (-68.0, 52.0), (-68.0, 66.0),
-        (68.0, 14.0), (68.0, 24.0), (68.0, 38.0), (68.0, 52.0), (68.0, 66.0),
-        (-52.0, 72.0), (-36.0, 72.0), (-18.0, 72.0), (0.0, 72.0), (18.0, 72.0), (36.0, 72.0), (52.0, 72.0),
+        (-68.0, 14.0), (-68.0, 24.0), (-68.0, 38.0), (-68.0, 50.0), (-68.0, 61.0),
+        (68.0, 14.0), (68.0, 24.0), (68.0, 38.0), (68.0, 50.0), (68.0, 61.0),
+        (-62.0, 61.5), (-50.0, 61.5), (-12.0, 61.5), (0.0, 61.5), (12.0, 61.5), (36.0, 61.5), (48.0, 61.5),
     ];
     for (idx, (tx, tz)) in tree_coords.into_iter().enumerate() {
-        // Broadleaf along the rail road, conifers alternating with broadleaf on the boulevards
-        let kind = if tz > 70.0 || idx % 2 == 0 { 0 } else { 1 };
+        // Broadleaf along the access road verge, conifers alternating on the boulevards
+        let kind = if tz > 61.2 || idx % 2 == 0 { 0 } else { 1 };
         let scale = 0.9 + (idx % 3) as f32 * 0.12;
         commands.spawn((
             Mesh3d(kinds[kind].clone()),
@@ -576,7 +588,7 @@ fn spawn_trees(
         ));
     }
     // Palms around the control tower and HQ
-    for (idx, (x, z)) in [(39.5_f32, -6.8_f32), (52.5, -6.8), (57.0, 36.0), (57.0, 42.0), (57.0, 48.0)]
+    for (idx, (x, z)) in [(55.5_f32, -6.0_f32), (68.5, -6.0), (57.0, 36.0), (57.0, 42.0), (57.0, 48.0)]
         .into_iter()
         .enumerate()
     {
@@ -588,7 +600,7 @@ fn spawn_trees(
     }
     // Shrubs between the boulevard trees
     for x in [-68.0_f32, 68.0] {
-        for z in [19.0_f32, 31.0, 45.0, 59.0] {
+        for z in [9.5_f32, 19.0, 44.0, 55.5] {
             commands.spawn((
                 Mesh3d(shrub.clone()),
                 MeshMaterial3d(mat.clone()),
@@ -596,11 +608,11 @@ fn spawn_trees(
             ));
         }
     }
-    for x in [-44.0_f32, -27.0, -9.0, 9.0, 27.0, 44.0] {
+    for x in [-56.0_f32, -6.0, 6.0, 30.0, 42.0, 54.0] {
         commands.spawn((
             Mesh3d(shrub.clone()),
             MeshMaterial3d(mat.clone()),
-            Transform::from_xyz(x, 0.0, 72.0).with_rotation(Quat::from_rotation_y(x)),
+            Transform::from_xyz(x, 0.0, 61.5).with_rotation(Quat::from_rotation_y(x)),
         ));
     }
 }
@@ -645,14 +657,14 @@ fn spawn_quay_container_stacks(
         (-21.5, -5.8, 3, 1),
         (-27.0, -5.8, 2, 2),
         (-32.5, -5.8, 3, 3),
-        (-16.0, -3.1, 1, 2),
-        (-21.5, -3.1, 2, 0),
+        (-16.0, -2.0, 1, 2),
+        (-21.5, -2.0, 2, 0),
         (19.5, -5.8, 2, 0),
         (25.0, -5.8, 3, 1),
         (30.5, -5.8, 2, 3),
         (36.0, -5.8, 2, 2),
-        (19.5, -3.1, 1, 1),
-        (25.0, -3.1, 2, 0),
+        (19.5, -2.0, 1, 1),
+        (25.0, -2.0, 2, 0),
     ];
 
     for (x, z, tiers, color_offset) in stacks {

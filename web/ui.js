@@ -6,6 +6,7 @@
     en: {
       loading_title: "Initializing 3D Port & Warehouse Engine",
       loading_wasm: "Loading Rust WebAssembly module and building 3D port, cargo ship, trucks, and warehouse racks.",
+      loading_shaders: "Preparing GPU shaders. The first visit can take up to a minute or two on integrated graphics; later visits load in seconds.",
       error_title: "WebGL2 Required",
       error_webgl: "This browser could not initialize WebGL2 for the Rust 3D engine. Enable hardware acceleration or open in Chrome, Edge, or Firefox.",
       retry_btn: "Reload Simulation",
@@ -96,6 +97,7 @@
     id: {
       loading_title: "Memuat Engine 3D Pelabuhan & Gudang",
       loading_wasm: "Memuat modul Rust WebAssembly dan membangun pelabuhan 3D, kapal kargo, truk bak, serta rak gudang.",
+      loading_shaders: "Menyiapkan shader GPU. Kunjungan pertama bisa sampai satu-dua menit di grafis terintegrasi; kunjungan berikutnya hanya beberapa detik.",
       error_title: "WebGL2 Diperlukan",
       error_webgl: "Browser ini tidak dapat menjalankan WebGL2 untuk engine Rust 3D. Aktifkan akselerasi hardware atau buka di Chrome, Edge, atau Firefox.",
       retry_btn: "Muat Ulang Simulasi",
@@ -951,12 +953,30 @@
       }
     });
 
+    // The engine reports ready before the GPU has compiled its shaders, which freezes the page
+    // for many seconds per shader on a cold cache. Keep the overlay up until frames keep coming;
+    // the 1.5 s gap still passes a throttled background tab (1 fps) but not a compile stall.
+    let engineReady = false;
+    let smoothFrames = 0;
+    let lastFrameAt = 0;
+    const watchFrames = (now) => {
+      smoothFrames = lastFrameAt && now - lastFrameAt < 1500 ? smoothFrames + 1 : 0;
+      lastFrameAt = now;
+      if (engineReady && smoothFrames >= 8) {
+        $("loading-overlay").hidden = true;
+        return;
+      }
+      requestAnimationFrame(watchFrames);
+    };
+    requestAnimationFrame(watchFrames);
+
     // Poll Rust telemetry bridge node cleanly (120ms)
     let lastJson = "";
     const bridge = $("sim-bridge");
     window.setInterval(() => {
-      if (bridge.getAttribute("data-ready") === "true") {
-        $("loading-overlay").hidden = true;
+      if (!engineReady && bridge.getAttribute("data-ready") === "true") {
+        engineReady = true;
+        $("loading-detail").textContent = I18N[currentLang].loading_shaders;
       }
       const raw = bridge.getAttribute("data-telemetry");
       if (raw && raw !== lastJson) {

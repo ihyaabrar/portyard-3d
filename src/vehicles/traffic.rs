@@ -94,19 +94,32 @@ pub fn spawn_yard_traffic(
             manifest_event: None,
         },
         RouteStop {
-            pos: Vec3::new(25.4, 0.0, 8.4),
+            pos: Vec3::new(25.4, 0.0, 7.6),
+            dwell_secs: 0.0,
+            status_label: "Approaching Cold Storage",
+            manifest_event: None,
+        },
+        // Line up on the middle dock door, then drive in through it
+        RouteStop {
+            pos: Vec3::new(42.0, 0.0, 6.2),
             dwell_secs: 0.0,
             status_label: "Approaching Cold Storage",
             manifest_event: None,
         },
         RouteStop {
-            pos: Vec3::new(39.0, 0.0, 8.4),
+            pos: Vec3::new(42.0, 0.0, 13.5),
             dwell_secs: 3.5,
             status_label: "Loading at Cold Storage",
             manifest_event: Some(("load", CargoCategory::Pallet, "COLD STORAGE", "SOUTH DISPATCH")),
         },
         RouteStop {
-            pos: Vec3::new(25.4, 0.0, 8.4),
+            pos: Vec3::new(42.0, 0.0, 6.2),
+            dwell_secs: 0.0,
+            status_label: "Transit -> South Warehouse",
+            manifest_event: None,
+        },
+        RouteStop {
+            pos: Vec3::new(25.4, 0.0, 7.6),
             dwell_secs: 0.0,
             status_label: "Transit -> South Warehouse",
             manifest_event: None,
@@ -118,10 +131,34 @@ pub fn spawn_yard_traffic(
             manifest_event: None,
         },
         RouteStop {
-            pos: Vec3::new(4.0, 0.0, 29.6),
+            pos: Vec3::new(3.5, 0.0, 29.6),
+            dwell_secs: 0.0,
+            status_label: "Transit -> South Warehouse",
+            manifest_event: None,
+        },
+        RouteStop {
+            pos: Vec3::new(3.5, 0.0, 36.0),
+            dwell_secs: 0.0,
+            status_label: "Delivering South Dispatch",
+            manifest_event: None,
+        },
+        RouteStop {
+            pos: Vec3::new(3.5, 0.0, 43.0),
             dwell_secs: 3.0,
             status_label: "Delivering South Dispatch",
             manifest_event: Some(("drop", CargoCategory::Pallet, "COLD STORAGE", "SOUTH DISPATCH")),
+        },
+        RouteStop {
+            pos: Vec3::new(3.5, 0.0, 36.0),
+            dwell_secs: 0.0,
+            status_label: "Heading to Cold Storage",
+            manifest_event: None,
+        },
+        RouteStop {
+            pos: Vec3::new(3.5, 0.0, 29.6),
+            dwell_secs: 0.0,
+            status_label: "Heading to Cold Storage",
+            manifest_event: None,
         },
     ];
 
@@ -257,13 +294,13 @@ pub fn spawn_yard_traffic(
     // =========================================================================
     let rail_trk_stops = vec![
         RouteStop {
-            pos: Vec3::new(14.0, 0.0, 6.2),
+            pos: Vec3::new(14.0, 0.0, 5.0),
             dwell_secs: 3.5,
             status_label: "Loading from Warehouse Inventory",
             manifest_event: Some(("load", CargoCategory::Pallet, "WAREHOUSE INVENTORY", "RAIL STATION RMG-01")),
         },
         RouteStop {
-            pos: Vec3::new(22.6, 0.0, 6.2),
+            pos: Vec3::new(22.6, 0.0, 5.0),
             dwell_secs: 0.0,
             status_label: "Exiting Warehouse -> East Rd",
             manifest_event: None,
@@ -299,7 +336,7 @@ pub fn spawn_yard_traffic(
             manifest_event: None,
         },
         RouteStop {
-            pos: Vec3::new(22.6, 0.0, 6.2),
+            pos: Vec3::new(22.6, 0.0, 5.0),
             dwell_secs: 0.0,
             status_label: "Docking Warehouse Outbound",
             manifest_event: None,
@@ -320,7 +357,7 @@ pub fn spawn_yard_traffic(
             VehicleTag {
                 id: "RAIL-TRK-01".into(),
             },
-            Transform::from_xyz(14.0, 0.0, 6.2),
+            Transform::from_xyz(14.0, 0.0, 5.0),
             Visibility::default(),
         ))
         .with_children(|v| {

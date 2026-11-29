@@ -5,6 +5,10 @@ use crate::vehicles::VehicleTag;
 
 pub const MAIN_TRACK_Z: f32 = 81.2;
 pub const SIDING_TRACK_Z: f32 = 87.2;
+/// RMG-01 leg lines relative to its root at z 75: north legs stand on the verge past the
+/// access road (z 64.6), south legs in the gap between the main track and the siding.
+const RMG_LEG_N: f32 = -10.4;
+const RMG_LEG_S: f32 = 8.6;
 
 #[derive(Component)]
 pub struct RmgCrane {
@@ -300,7 +304,7 @@ pub fn spawn_rail_station_and_oil_terminal(
             // 4 legs spanning Truck Lane (local Z = -8.5) to Rail Track (local Z = +8.5)
             let leg_m = meshes.add(Cuboid::new(0.50, 10.8, 0.50));
             for lx in [-2.6_f32, 2.6] {
-                for lz in [-8.6_f32, 8.6] {
+                for lz in [RMG_LEG_N, RMG_LEG_S] {
                     g.spawn((
                         Mesh3d(leg_m.clone()),
                         MeshMaterial3d(white_clean.clone()),
@@ -308,12 +312,12 @@ pub fn spawn_rail_station_and_oil_terminal(
                     ));
                 }
                 g.spawn((
-                    Mesh3d(meshes.add(Cuboid::new(0.55, 0.80, 18.2))),
+                    Mesh3d(meshes.add(Cuboid::new(0.55, 0.80, RMG_LEG_S - RMG_LEG_N + 0.4))),
                     MeshMaterial3d(maritime_blue.clone()),
-                    Transform::from_xyz(lx, 10.8, 0.0),
+                    Transform::from_xyz(lx, 10.8, (RMG_LEG_N + RMG_LEG_S) * 0.5),
                 ));
             }
-            for lz in [-8.6_f32, 8.6] {
+            for lz in [RMG_LEG_N, RMG_LEG_S] {
                 g.spawn((
                     Mesh3d(meshes.add(Cuboid::new(5.8, 0.55, 0.55))),
                     MeshMaterial3d(maritime_blue.clone()),
@@ -327,10 +331,11 @@ pub fn spawn_rail_station_and_oil_terminal(
 
     // =========================================================================
     // 4. DEDICATED OIL DRUM & LIQUID BULK TERMINAL (Distinct from Containers!)
-    //    Located at X = -26.0, Z = 58.0 (Containment Yard) + Rail Oil Loading Arm (X = -22, Z = 76)
+    //    Bund west of the west avenue (x -44.5..-28.5) so traffic never drives through it; the
+    //    pipeline runs up the avenue verge and crosses to the rail loading arm at x -23.5
     // =========================================================================
     commands
-        .spawn((Transform::from_xyz(-30.0, 0.0, 57.5), Visibility::default()))
+        .spawn((Transform::from_xyz(-36.5, 0.0, 58.6), Visibility::default()))
         .with_children(|oil| {
             // Concrete containment bund with safety amber rim
             oil.spawn((
@@ -368,24 +373,34 @@ pub fn spawn_rail_station_and_oil_terminal(
                 }
             }
 
-            // Overhead Silver Liquid Oil Pipeline running to Rail Tank Car Loading Arm
+            // Overhead pipeline up the verge (world x -28.2) over the access road, then across
+            // to the tank-car loading arm at world (-23.5, 75.5)
             oil.spawn((
-                Mesh3d(meshes.add(Cylinder::new(0.24, 18.0))),
+                Mesh3d(meshes.add(Cylinder::new(0.24, 15.4))),
                 MeshMaterial3d(rail_steel.clone()),
-                Transform::from_xyz(6.5, 3.8, 9.0)
-                    .with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
+                Transform::from_xyz(8.3, 3.8, 7.7).with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
             ));
-            // Rail Tank Car Liquid Fuel Loading Gantry Arm (at world X = -23.5, Z = 76.5)
+            oil.spawn((
+                Mesh3d(meshes.add(Cylinder::new(0.24, 4.9))),
+                MeshMaterial3d(rail_steel.clone()),
+                Transform::from_xyz(10.65, 3.8, 15.4).with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
+            ));
+            for z in [5.2_f32, 15.4] {
+                oil.spawn((
+                    Mesh3d(meshes.add(Cuboid::new(0.3, 3.8, 0.3))),
+                    MeshMaterial3d(maritime_blue.clone()),
+                    Transform::from_xyz(8.3, 1.9, z),
+                ));
+            }
             oil.spawn((
                 Mesh3d(meshes.add(Cuboid::new(0.45, 4.8, 0.45))),
                 MeshMaterial3d(maritime_blue.clone()),
-                Transform::from_xyz(6.5, 2.4, 18.0),
+                Transform::from_xyz(13.0, 2.4, 16.9),
             ));
             oil.spawn((
                 Mesh3d(meshes.add(Cylinder::new(0.18, 4.6))),
                 MeshMaterial3d(safety_amber),
-                Transform::from_xyz(6.5, 4.4, 20.3)
-                    .with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
+                Transform::from_xyz(13.0, 4.4, 19.2).with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
             ));
         });
 }

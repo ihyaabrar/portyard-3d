@@ -209,7 +209,7 @@ pub fn spawn_warehouse(
         Transform::from_xyz(-1.5, 6.72, 5.38),
     ));
 
-    // 5. Upgraded Dual-Lane Security Gatehouse & Truck Weighbridge (X = -20.5, Z = +2.5..+7.2)
+    // 5. Upgraded Dual-Lane Security Gatehouse & Truck Weighbridge (X = -36.0, Z = +2.5..+7.2)
     let barrier_mat = materials.add(StandardMaterial {
         base_color: Color::WHITE,
         perceptual_roughness: 0.4,
@@ -217,7 +217,8 @@ pub fn spawn_warehouse(
     });
     commands
         .spawn((
-            Transform::from_xyz(-20.5, 0.0, 6.8),
+            // West of the west avenue (x -27..-21) and before the truck spawn point
+            Transform::from_xyz(-36.0, 0.0, 6.8),
             Visibility::default(),
         ))
         .with_children(|gate| {
@@ -229,15 +230,16 @@ pub fn spawn_warehouse(
             ));
             // Cantilevered blue roof extending over road lane
             gate.spawn((
-                Mesh3d(meshes.add(Cuboid::new(4.2, 0.36, 9.5))),
+                Mesh3d(meshes.add(Cuboid::new(4.2, 0.36, 10.4))),
                 MeshMaterial3d(blue_steel_mat.clone()),
-                Transform::from_xyz(0.0, 4.4, -3.5),
+                Transform::from_xyz(0.0, 4.4, -3.95),
             ));
             // Support pillar on far side of road
             gate.spawn((
                 Mesh3d(meshes.add(Cuboid::new(0.45, 4.4, 0.45))),
                 MeshMaterial3d(white_wall_mat.clone()),
-                Transform::from_xyz(0.0, 2.2, -7.8),
+                // Behind the road kerb (z -0.82) rather than on it
+                Transform::from_xyz(0.0, 2.2, -8.75),
             ));
             // Booth windows
             gate.spawn((

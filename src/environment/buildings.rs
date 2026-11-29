@@ -8,6 +8,42 @@ pub struct TowerRadar;
 #[derive(Component)]
 pub struct LighthouseBeam;
 
+/// Roller door that coils up toward its lintel while a yard vehicle is close.
+#[derive(Component)]
+pub struct GarageDoor {
+    pub center_y: f32,
+    pub height: f32,
+    pub open: f32,
+}
+
+impl GarageDoor {
+    pub fn new(center_y: f32, height: f32) -> Self {
+        Self { center_y, height, open: 0.0 }
+    }
+}
+
+/// Opens within 9 m of a yard vehicle, closes when it has left; the curtain shrinks into
+/// the coil so its top edge stays at the lintel.
+pub fn animate_garage_doors(
+    time: Res<Time>,
+    vehicles: Query<&GlobalTransform, With<crate::vehicles::traffic::YardTrafficVehicle>>,
+    mut doors: Query<(&mut GarageDoor, &mut Transform, &GlobalTransform)>,
+) {
+    let dt = time.delta_secs();
+    for (mut door, mut tf, gt) in &mut doors {
+        let at = gt.translation();
+        let near = vehicles.iter().any(|v| {
+            let d = v.translation() - at;
+            d.x * d.x + d.z * d.z < 81.0
+        });
+        let target = if near { 1.0 } else { 0.0 };
+        door.open += (target - door.open).clamp(-dt * 0.8, dt * 0.8);
+        let s = 1.0 - 0.9 * door.open;
+        tf.scale.y = s;
+        tf.translation.y = door.center_y + door.height * 0.5 * (1.0 - s);
+    }
+}
+
 pub fn spawn_industrial_buildings(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -67,10 +103,10 @@ pub fn spawn_industrial_buildings(
     });
 
     // =========================================================================
-    // BUILDING 1: PORT CONTROL TOWER (East Quay: X = +46.0, Z = -2.0)
+    // BUILDING 1: PORT CONTROL TOWER (east quay past the crane rails, clear of the truck road)
     // =========================================================================
     commands
-        .spawn((Transform::from_xyz(46.0, 0.0, -2.0), Visibility::default()))
+        .spawn((Transform::from_xyz(62.0, 0.0, -5.0), Visibility::default()))
         .with_children(|t| {
             // Base podium & entrance hall
             t.spawn((
@@ -240,11 +276,18 @@ pub fn spawn_industrial_buildings(
             ));
             // 3 Recessed insulated dock doors on North face
             let door_mesh = meshes.add(Cuboid::new(3.2, 3.8, 0.35));
+            let doorway = meshes.add(Cuboid::new(3.1, 3.7, 0.02));
             for dx in [-6.0_f32, 0.0, 6.0] {
                 c.spawn((
+                    GarageDoor::new(1.9, 3.8),
                     Mesh3d(door_mesh.clone()),
                     MeshMaterial3d(maritime_blue.clone()),
                     Transform::from_xyz(dx, 1.9, -7.52),
+                ));
+                c.spawn((
+                    Mesh3d(doorway.clone()),
+                    MeshMaterial3d(dark_metal.clone()),
+                    Transform::from_xyz(dx, 1.9, -7.505),
                 ));
             }
             // External Refrigeration Chiller Units & Silver Pipe Manifold on East side
@@ -351,7 +394,8 @@ pub fn spawn_industrial_buildings(
             }
             // 2 Rows of Angled Blue Solar Photovoltaic Panel Arrays
             let panel_mesh = meshes.add(Cuboid::new(11.0, 0.14, 3.2));
-            for sz in [3.5_f32, 8.2] {
+            // Rows sit between the canopy (z <= 46.3) and the oil bund (z >= 53.9)
+            for sz in [2.2_f32, 5.6] {
                 e.spawn((
                     Mesh3d(panel_mesh.clone()),
                     MeshMaterial3d(solar_cell_mat.clone()),
@@ -394,11 +438,18 @@ pub fn spawn_industrial_buildings(
             }
             // 4 Roll-up loading bay doors facing South Ring Road
             let bay_door = meshes.add(Cuboid::new(3.8, 4.2, 0.3));
+            let bay_opening = meshes.add(Cuboid::new(3.7, 4.1, 0.02));
             for bx in [-10.5_f32, -3.5, 3.5, 10.5] {
                 w.spawn((
+                    GarageDoor::new(2.1, 4.2),
                     Mesh3d(bay_door.clone()),
                     MeshMaterial3d(off_white.clone()),
                     Transform::from_xyz(bx, 2.1, -7.52),
+                ));
+                w.spawn((
+                    Mesh3d(bay_opening.clone()),
+                    MeshMaterial3d(dark_metal.clone()),
+                    Transform::from_xyz(bx, 2.1, -7.505),
                 ));
                 w.spawn((
                     Mesh3d(meshes.add(Cuboid::new(4.2, 0.35, 1.4))),
@@ -415,7 +466,7 @@ pub fn spawn_industrial_buildings(
         ("COLD STORAGE", Vec3::new(42.0, 6.7, 9.85), 0.5),
         ("ASSEMBLY PLANT", Vec3::new(-44.0, 8.3, 8.82), 0.6),
         ("DISPATCH CENTER", Vec3::new(0.0, 6.9, 39.27), 0.55),
-        ("PORT CONTROL", Vec3::new(46.0, 3.65, -6.13), 0.35),
+        ("PORT CONTROL", Vec3::new(62.0, 3.65, -9.13), 0.35),
     ] {
         let art = crate::labels::make_label(&mut meshes, &mut materials, &mut images, text, Color::WHITE, h);
         crate::labels::spawn_label(&mut commands, &art, pos, crate::labels::FACE_NEG_Z, None);

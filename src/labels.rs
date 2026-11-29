@@ -110,7 +110,8 @@ pub fn make_label(
         material: materials.add(StandardMaterial {
             base_color: color,
             base_color_texture: Some(images.add(image)),
-            alpha_mode: AlphaMode::Mask(0.5),
+            // Blend reuses the pipeline variant the glass already compiles; Mask would add one
+            alpha_mode: AlphaMode::Blend,
             perceptual_roughness: 0.6,
             ..default()
         }),

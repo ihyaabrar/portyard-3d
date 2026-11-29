@@ -38,6 +38,7 @@ impl Plugin for EnvironmentPlugin {
                     animate_sky_clouds,
                     ground::animate_ocean_surface,
                     buildings::animate_port_structures,
+                    buildings::animate_garage_doors,
                     rail_station::animate_rmg_crane,
                     effects::animate_atmospheric_effects,
                     warehouse::update_dock_status_light,

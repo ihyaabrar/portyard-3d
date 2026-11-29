@@ -85,8 +85,8 @@ const BUILDING_BOXES: &[StaticPickBox] = &[
     },
     StaticPickBox {
         id: "BLDG-OIL",
-        center: Vec3::new(-30.0, 2.2, 57.5),
-        half_extents: Vec3::new(9.5, 3.2, 6.2),
+        center: Vec3::new(-36.5, 2.2, 58.6),
+        half_extents: Vec3::new(8.5, 3.2, 5.2),
         name_en: "Oil Drum & Liquid Bulk Terminal",
         name_id: "Terminal Tong Minyak & Curah Cair",
         desc_en: "Dedicated hazmat containment yard for 200L steel oil drums and overhead fuel pipeline to rail station.",
@@ -95,7 +95,7 @@ const BUILDING_BOXES: &[StaticPickBox] = &[
     },
     StaticPickBox {
         id: "BLDG-TOWER",
-        center: Vec3::new(46.0, 11.0, -2.0),
+        center: Vec3::new(62.0, 11.0, -5.0),
         half_extents: Vec3::new(5.2, 12.5, 5.2),
         name_en: "Port Control Tower",
         name_id: "Menara Kontrol Pelabuhan",

@@ -220,16 +220,17 @@ fn hq(k: &mut Kit, g: &mut Kit) {
         roof_unit(k, Vec3::new(x, 11.9, 46.0), 2.4, 1.8, 2);
     }
     // Flagpoles and parking bay lines in the plaza
-    for (i, x) in [31.5_f32, 33.1, 34.7].into_iter().enumerate() {
+    for (i, x) in [27.9_f32, 29.1, 30.3].into_iter().enumerate() {
         k.rod_y(0.05, 8.0, Vec3::new(x, 4.0, 38.6), STEEL);
         let flag = [BLUE, WHITE, SKY][i];
         k.cube(Vec3::new(1.2, 0.75, 0.02), Vec3::new(x + 0.62, 7.5, 38.6), flag);
     }
     for x in [31.8_f32, 35.1, 38.4, 45.6, 48.9, 52.2] {
-        k.cube(Vec3::new(0.1, 0.016, 4.6), Vec3::new(x, 0.035, 35.5), WHITE);
+        k.cube(Vec3::new(0.1, 0.016, 4.6), Vec3::new(x, 0.035, 36.6), WHITE);
     }
     for (i, x) in [33.5_f32, 36.8, 47.2, 50.5].into_iter().enumerate() {
-        car(k, g, Vec3::new(x, 0.0, 35.5), if i % 2 == 0 { WHITE } else { SKY });
+        // Parked clear of the ring road kerb (z 34.1)
+        car(k, g, Vec3::new(x, 0.0, 36.6), if i % 2 == 0 { WHITE } else { SKY });
     }
 }
 
@@ -274,9 +275,9 @@ fn outbound(k: &mut Kit) {
     }
 }
 
-/// Control tower at (46, -2): balcony rail and mullions on the observation deck.
+/// Control tower at (62, -5): balcony rail and mullions on the observation deck.
 fn tower(k: &mut Kit, g: &mut Kit) {
-    let c = Vec3::new(46.0, 0.0, -2.0);
+    let c = Vec3::new(62.0, 0.0, -5.0);
     k.part(
         Torus::new(4.06, 4.14).mesh().minor_resolution(6).major_resolution(40),
         Transform::from_translation(c + Vec3::Y * 19.0),

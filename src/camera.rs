@@ -64,6 +64,9 @@ fn spawn_orbit_camera(mut commands: Commands) {
             },
             ..default()
         },
+        // ANGLE/D3D11 needs ~20 s per PBR shader variant on a cold cache; the single-tap
+        // hardware filter drops the unrolled Gaussian kernel from every one of them
+        bevy::light::ShadowFilteringMethod::Hardware2x2,
         cam,
         tf,
     ));
@@ -158,7 +161,7 @@ fn apply_camera_presets(
             cam.target_radius = 18.5;
         }
         CameraPreset::ControlTower => {
-            cam.target_focus = Vec3::new(46.0, 10.0, -2.0);
+            cam.target_focus = Vec3::new(62.0, 10.0, -5.0);
             cam.target_yaw = 0.68;
             cam.target_pitch = 0.34;
             cam.target_radius = 28.0;
@@ -194,7 +197,7 @@ fn apply_camera_presets(
             cam.target_radius = 38.0;
         }
         CameraPreset::OilTerminal => {
-            cam.target_focus = Vec3::new(-30.0, 2.5, 62.0);
+            cam.target_focus = Vec3::new(-36.5, 2.5, 62.0);
             cam.target_yaw = -0.46;
             cam.target_pitch = 0.44;
             cam.target_radius = 26.0;
