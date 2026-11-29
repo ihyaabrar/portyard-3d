@@ -360,6 +360,10 @@ pub fn wheel(radius: f32, width: f32, rim_frac: f32, tyre: Color, rim: Color) ->
         let a = n as f32 / 6.0 * TAU;
         k.part(nut, Transform::from_xyz(a.cos() * rim_r * 0.62, a.sin() * rim_r * 0.62, 0.0), hub);
     }
+    // Sidewall lettering on both faces: breaks the 6-fold symmetry so the roll direction reads
+    let mark = Cuboid::new(radius * 0.34, (radius - rim_r) * 0.32, width * 1.04);
+    let mark_r = (radius + rim_r) * 0.5;
+    k.part(mark, Transform::from_xyz(0.0, mark_r, 0.0), Color::srgb(0.85, 0.86, 0.88));
     k.build()
 }
 
@@ -491,6 +495,9 @@ mod tests {
         let n = m.count_vertices();
         assert!(matches!(m.attribute(Mesh::ATTRIBUTE_COLOR), Some(v) if v.len() == n));
         let w = wheel(0.5, 0.3, 0.6, Color::BLACK, Color::WHITE);
-        assert!(w.count_vertices() > 0);
+        let (lo, hi) = bounds(&w);
+        // Axle on Z: round in X/Y, thin along Z
+        assert!((hi.x - 0.5).abs() < 0.02 && (hi.y - 0.5).abs() < 0.02, "radius in XY, got {hi:?}");
+        assert!(hi.z < 0.2, "thin along the axle, got {hi:?}");
     }
 }

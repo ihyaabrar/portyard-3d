@@ -416,7 +416,6 @@ pub fn update_truck_system(
     >,
     mut sideboard_q: Query<&mut Transform, (With<TruckSideBoard>, Without<FlatbedTruck>, Without<TruckTailgate>, Without<TruckWheel>)>,
     mut tailgate_q: Query<&mut Transform, (With<TruckTailgate>, Without<FlatbedTruck>, Without<TruckSideBoard>, Without<TruckWheel>)>,
-    mut wheel_q: Query<&mut Transform, (With<TruckWheel>, Without<FlatbedTruck>, Without<TruckSideBoard>, Without<TruckTailgate>)>,
     pallet_q: Query<&CargoPallet>,
 ) {
     if config.paused {
@@ -439,7 +438,6 @@ pub fn update_truck_system(
         return;
     };
 
-    let mut wheel_spin = 0.0_f32;
     phys.speed = 0.0;
 
     match truck.phase {
@@ -457,7 +455,6 @@ pub fn update_truck_system(
                 let step = (speed * dt).min(dist);
                 tf.translation.x += step;
                 phys.speed = speed;
-                wheel_spin = -step / 0.46;
             }
         }
         TruckPhase::OpeningBed => {
@@ -488,7 +485,6 @@ pub fn update_truck_system(
             let speed = 7.4;
             tf.translation.x += speed * dt;
             phys.speed = speed;
-            wheel_spin = -(speed * dt) / 0.46;
             if tf.translation.x >= TRUCK_EXIT_X {
                 truck.phase = TruckPhase::WaitingRespawn;
                 truck.respawn_timer = 2.0;
@@ -524,11 +520,6 @@ pub fn update_truck_system(
     }
     for mut tg in &mut tailgate_q {
         tg.rotation = Quat::from_rotation_z(truck.door_angle);
-    }
-    if wheel_spin.abs() > 0.0001 {
-        for mut w in &mut wheel_q {
-            w.rotate_local_y(wheel_spin);
-        }
     }
 
     telemetry.truck_label = format!("TRK-{:02}", truck.number);
