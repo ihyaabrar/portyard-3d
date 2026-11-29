@@ -422,25 +422,6 @@ pub fn container(len: f32, height: f32, width: f32) -> Mesh {
     k.build()
 }
 
-/// Tangents for flat, axis-aligned meshes (ground slabs, road strips) so normal maps work
-/// without the mikktspace generator: each tangent runs perpendicular to the face normal.
-pub fn with_planar_tangents(mut m: Mesh) -> Mesh {
-    let Some(bevy::mesh::VertexAttributeValues::Float32x3(normals)) = m.attribute(Mesh::ATTRIBUTE_NORMAL) else {
-        return m;
-    };
-    let tangents: Vec<[f32; 4]> = normals
-        .iter()
-        .map(|n| {
-            let n = Vec3::from(*n);
-            let hint = if n.y.abs() > 0.9 { Vec3::NEG_Z } else { Vec3::Y };
-            let t = hint.cross(n).normalize_or_zero();
-            [t.x, t.y, t.z, 1.0]
-        })
-        .collect();
-    m.insert_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
-    m
-}
-
 /// Scales a colour toward black, keeping alpha.
 pub fn darker(c: Color, f: f32) -> Color {
     let l = c.to_linear();

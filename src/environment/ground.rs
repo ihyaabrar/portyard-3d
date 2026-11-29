@@ -1,7 +1,6 @@
 use bevy::mesh::VertexAttributeValues;
 use bevy::prelude::*;
 use crate::environment::textures::ProceduralTextures;
-use crate::meshkit::with_planar_tangents;
 use crate::simulation::SimConfig;
 
 #[derive(Component)]
@@ -64,13 +63,12 @@ pub fn spawn_ground_and_port(
     let yard_concrete = materials.add(StandardMaterial {
         base_color: Color::srgb(0.95, 0.97, 0.99),
         base_color_texture: Some(textures.concrete.clone()),
-        normal_map_texture: Some(textures.concrete_normal.clone()),
         uv_transform: bevy::math::Affine2::from_scale(Vec2::new(40.0, 24.0)),
         perceptual_roughness: 0.80,
         ..default()
     });
     commands.spawn((
-        Mesh3d(meshes.add(with_planar_tangents(Cuboid::new(260.0, 2.6, 150.0).into()))),
+        Mesh3d(meshes.add(Cuboid::new(260.0, 2.6, 150.0))),
         MeshMaterial3d(yard_concrete),
         Transform::from_xyz(0.0, -1.3, 65.0),
     ));
@@ -190,33 +188,32 @@ pub fn spawn_ground_and_port(
     let asphalt_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.92, 0.94, 0.96),
         base_color_texture: Some(textures.asphalt.clone()),
-        normal_map_texture: Some(textures.asphalt_normal.clone()),
         uv_transform: bevy::math::Affine2::from_scale(Vec2::new(22.0, 2.0)),
         perceptual_roughness: 0.90,
         ..default()
     });
     // Primary truck corridor (Z = +2.5)
     commands.spawn((
-        Mesh3d(meshes.add(with_planar_tangents(Cuboid::new(178.0, 0.04, 6.4).into()))),
+        Mesh3d(meshes.add(Cuboid::new(178.0, 0.04, 6.4))),
         MeshMaterial3d(asphalt_mat.clone()),
         Transform::from_xyz(0.0, 0.01, 2.5),
     ));
     // South industrial ring road (Z = +31.0)
     commands.spawn((
-        Mesh3d(meshes.add(with_planar_tangents(Cuboid::new(166.0, 0.04, 6.0).into()))),
+        Mesh3d(meshes.add(Cuboid::new(166.0, 0.04, 6.0))),
         MeshMaterial3d(asphalt_mat.clone()),
         Transform::from_xyz(0.0, 0.01, 31.0),
     ));
     // Rail Freight Station Access Road (Z = +68.5)
     commands.spawn((
-        Mesh3d(meshes.add(with_planar_tangents(Cuboid::new(166.0, 0.04, 6.2).into()))),
+        Mesh3d(meshes.add(Cuboid::new(166.0, 0.04, 6.2))),
         MeshMaterial3d(asphalt_mat.clone()),
         Transform::from_xyz(0.0, 0.01, 68.5),
     ));
     // West & East connector avenues extending down to Rail Station (X = -24.0 & X = +24.0)
     for rx in [-24.0_f32, 24.0] {
         commands.spawn((
-            Mesh3d(meshes.add(with_planar_tangents(Cuboid::new(5.8, 0.04, 72.0).into()))),
+            Mesh3d(meshes.add(Cuboid::new(5.8, 0.04, 72.0))),
             MeshMaterial3d(asphalt_mat.clone()),
             Transform::from_xyz(rx, 0.01, 38.0),
         ));

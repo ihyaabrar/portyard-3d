@@ -8,8 +8,6 @@ pub struct ProceduralTextures {
     pub asphalt: Handle<Image>,
     pub concrete: Handle<Image>,
     pub ocean: Handle<Image>,
-    pub asphalt_normal: Handle<Image>,
-    pub concrete_normal: Handle<Image>,
 }
 
 fn hash_u32(mut x: u32) -> u32 {
@@ -22,26 +20,6 @@ fn hash_u32(mut x: u32) -> u32 {
 }
 
 fn make_repeating_image(size: u32, data: Vec<u8>) -> Image {
-    make_repeating_image_fmt(size, data, TextureFormat::Rgba8UnormSrgb)
-}
-
-/// Tangent-space normal map from a tiling height field; normal data must stay linear.
-fn normal_map_from_height(size: u32, strength: f32, height: impl Fn(u32, u32) -> f32) -> Image {
-    let h = |x: i64, y: i64| height(x.rem_euclid(size as i64) as u32, y.rem_euclid(size as i64) as u32);
-    let mut data = Vec::with_capacity((size * size * 4) as usize);
-    for y in 0..size as i64 {
-        for x in 0..size as i64 {
-            let dx = (h(x + 1, y) - h(x - 1, y)) * strength;
-            let dy = (h(x, y + 1) - h(x, y - 1)) * strength;
-            let n = Vec3::new(-dx, -dy, 1.0).normalize();
-            let enc = |v: f32| ((v * 0.5 + 0.5) * 255.0).round() as u8;
-            data.extend_from_slice(&[enc(n.x), enc(n.y), enc(n.z), 255]);
-        }
-    }
-    make_repeating_image_fmt(size, data, TextureFormat::Rgba8Unorm)
-}
-
-fn make_repeating_image_fmt(size: u32, data: Vec<u8>, format: TextureFormat) -> Image {
     let mut img = Image::new(
         Extent3d {
             width: size,
@@ -50,7 +28,7 @@ fn make_repeating_image_fmt(size: u32, data: Vec<u8>, format: TextureFormat) -> 
         },
         TextureDimension::D2,
         data,
-        format,
+        TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
     );
     img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
@@ -111,18 +89,7 @@ pub fn init_procedural_textures(mut commands: Commands, mut images: ResMut<Asset
         }
     }
 
-    // Normal maps: aggregate grit for asphalt, fine trowel speckle plus sunken joints for concrete
-    let grit = |x: u32, y: u32| (hash_u32(x.wrapping_mul(374761393) ^ y.wrapping_mul(668265263)) & 0xFF) as f32 / 255.0;
-    let asphalt_normal = normal_map_from_height(SZ, 1.6, grit);
-    let concrete_normal = normal_map_from_height(SZ, 1.2, |x, y| {
-        let joint = x < 2 || y < 2 || (63..=64).contains(&x) || (63..=64).contains(&y);
-        let speckle = (hash_u32(x.wrapping_mul(19349663) ^ y.wrapping_mul(83492791)) & 0xFF) as f32 / 255.0;
-        if joint { -1.0 } else { speckle * 0.35 }
-    });
-
     let textures = ProceduralTextures {
-        asphalt_normal: images.add(asphalt_normal),
-        concrete_normal: images.add(concrete_normal),
         asphalt: images.add(make_repeating_image(SZ, asphalt_data)),
         concrete: images.add(make_repeating_image(SZ, concrete_data)),
         ocean: images.add(make_repeating_image(SZ, ocean_data)),
