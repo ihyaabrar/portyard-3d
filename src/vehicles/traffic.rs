@@ -5,7 +5,7 @@ use crate::environment::racks::RackRegistry;
 use crate::manifest::{CargoCategory, ManifestRegistry};
 use crate::physics::{drive_with_physics, SpatialVehicleCache, VehiclePhysics};
 use crate::simulation::{SimConfig, SimTelemetry};
-use crate::vehicles::VehicleTag;
+use crate::vehicles::{SpinWheel, VehicleTag};
 
 #[derive(Clone, Debug)]
 pub struct RouteStop {
@@ -354,21 +354,20 @@ fn spawn_chassis_and_wheels(
         MeshMaterial3d(chassis_dark.clone()),
         Transform::from_xyz(0.0, 0.66, -0.1),
     ));
-    let tire_mesh = meshes.add(Cylinder::new(0.45, 0.32));
-    let rim_mesh = meshes.add(Cylinder::new(0.22, 0.34));
+    let wheel = meshes.add(crate::meshkit::wheel(
+        0.45,
+        0.32,
+        0.5,
+        Color::srgb(0.08, 0.09, 0.10),
+        Color::WHITE,
+    ));
     for wz in [2.15_f32, -1.45, -2.55] {
         for wx in [-1.10_f32, 1.10] {
             parent.spawn((
-                Mesh3d(tire_mesh.clone()),
-                MeshMaterial3d(chassis_dark.clone()),
-                Transform::from_xyz(wx, 0.45, wz)
-                    .with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
-            ));
-            parent.spawn((
-                Mesh3d(rim_mesh.clone()),
+                SpinWheel::new(0.45),
+                Mesh3d(wheel.clone()),
                 MeshMaterial3d(rim_mat.clone()),
-                Transform::from_xyz(wx, 0.45, wz)
-                    .with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
+                Transform::from_xyz(wx, 0.45, wz).with_rotation(Quat::from_rotation_y(FRAC_PI_2)),
             ));
         }
     }

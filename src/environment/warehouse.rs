@@ -9,6 +9,7 @@ pub fn spawn_warehouse(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let epoxy_floor_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.95, 0.97, 0.99),
@@ -260,6 +261,15 @@ pub fn spawn_warehouse(
         });
 
     spawn_warehouse_details(&mut commands, &mut meshes, &mut materials);
+    {
+        use crate::labels::{make_label, spawn_label, FACE_NEG_Z};
+        let name = make_label(&mut meshes, &mut materials, &mut images, "WAREHOUSE A", Color::WHITE, 0.6);
+        spawn_label(&mut commands, &name, Vec3::new(0.0, 7.25, 7.31), FACE_NEG_Z, None);
+        for (i, x) in [-11.55_f32, -3.85, 3.85, 11.55].into_iter().enumerate() {
+            let n = make_label(&mut meshes, &mut materials, &mut images, &(i + 1).to_string(), Color::srgb(0.08, 0.09, 0.10), 0.45);
+            spawn_label(&mut commands, &n, Vec3::new(x, 7.25, 7.275), FACE_NEG_Z, None);
+        }
+    }
 
     // 6. Extended Yard Floodlight Poles (for Sunset & Night modes)
     let pole_mesh = meshes.add(Cylinder::new(0.15, 10.5));
@@ -328,7 +338,7 @@ fn spawn_warehouse_details(
     let white = Color::srgb(0.97, 0.98, 1.0);
     let mut k = Kit::new();
     let bays = [(-15.4_f32, -7.7_f32), (-7.7, 0.0), (0.0, 7.7), (7.7, 15.4)];
-    for (i, (x0, x1)) in bays.into_iter().enumerate() {
+    for (x0, x1) in bays {
         let w = x1 - x0 - 0.55;
         let cx = (x0 + x1) * 0.5;
         // Coil housing under the header and the raised curtain with its slat lines
@@ -343,9 +353,6 @@ fn spawn_warehouse_details(
         }
         // Bay number plate: white square with a dark mark per bay index
         k.cube(Vec3::new(0.7, 0.7, 0.04), Vec3::new(cx, 7.25, 7.3), white);
-        for n in 0..=i {
-            k.cube(Vec3::new(0.08, 0.36, 0.045), Vec3::new(cx - 0.15 * i as f32 + 0.3 * n as f32, 7.25, 7.28), black);
-        }
     }
     // Guard posts at the outer front corners, striped yellow and black
     for x in [-15.1_f32, 15.1] {

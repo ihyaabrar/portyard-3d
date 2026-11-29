@@ -5,7 +5,7 @@ use crate::cargo::{spawn_pallet_on_parent, CargoKind, CargoPallet, CargoState};
 use crate::manifest::{CargoCategory, ManifestRegistry};
 use crate::physics::VehiclePhysics;
 use crate::simulation::{SimConfig, SimTelemetry};
-use crate::vehicles::VehicleTag;
+use crate::vehicles::{SpinWheel, VehicleTag};
 
 pub const TRUCK_BAY_X: f32 = -1.5;
 pub const TRUCK_ROAD_Z: f32 = 2.5;
@@ -325,6 +325,7 @@ pub fn spawn_truck_entity(
                     for &wz in offsets {
                         truck.spawn((
                             TruckWheel,
+                            SpinWheel::new(0.46),
                             Mesh3d(a.wheel.clone()),
                             MeshMaterial3d(a.chrome.clone()),
                             Transform::from_xyz(wx, 0.46, side * wz),

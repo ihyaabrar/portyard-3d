@@ -33,6 +33,7 @@ impl Plugin for VehiclesPlugin {
                 forklift::update_forklift_system,
                 traffic::update_yard_traffic,
                 animate_amber_beacons,
+                spin_wheels,
             ),
         );
     }
@@ -41,6 +42,53 @@ impl Plugin for VehiclesPlugin {
 #[derive(Component)]
 pub struct VehicleTag {
     pub id: String,
+}
+
+/// Rolls a wheel whose axle is its local Z axis by the distance its centre travelled.
+#[derive(Component)]
+pub struct SpinWheel {
+    pub radius: f32,
+    pub last: Option<Vec3>,
+}
+
+impl SpinWheel {
+    pub fn new(radius: f32) -> Self {
+        Self { radius, last: None }
+    }
+}
+
+/// Rolling without slip: v + w x r_contact = 0 with r_contact = -radius * Y, which gives
+/// a turn about the axle of (travel . (axle x Y)) / radius.
+pub fn roll_angle(axle: Vec3, travel: Vec3, radius: f32) -> f32 {
+    travel.dot(axle.cross(Vec3::Y)) / radius
+}
+
+fn spin_wheels(mut q: Query<(&mut SpinWheel, &mut Transform, &GlobalTransform)>) {
+    for (mut w, mut tf, gt) in &mut q {
+        let p = gt.translation();
+        if let Some(last) = w.last {
+            let angle = roll_angle(*gt.back(), p - last, w.radius);
+            // Ignore teleports (respawn, reset) so a wheel doesn't whirl once
+            if angle.abs() < 3.0 {
+                tf.rotate_local_z(angle);
+            }
+        }
+        w.last = Some(p);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wheel_rolls_forward_with_travel() {
+        // Axle along +Z, driving toward +X: the top of the wheel moves forward, i.e. a
+        // negative turn about +Z (right-hand rule), one radian per radius travelled.
+        let a = roll_angle(Vec3::Z, Vec3::new(0.5, 0.0, 0.0), 0.5);
+        assert!((a + 1.0).abs() < 1e-5);
+        assert_eq!(roll_angle(Vec3::Z, Vec3::new(0.0, 0.0, 2.0), 0.5), 0.0);
+    }
 }
 
 #[derive(Component)]

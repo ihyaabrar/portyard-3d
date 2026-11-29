@@ -7,6 +7,7 @@ mod bridge;
 mod camera;
 mod cargo;
 mod environment;
+mod labels;
 mod manifest;
 mod meshkit;
 mod physics;

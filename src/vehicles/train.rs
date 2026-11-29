@@ -44,6 +44,7 @@ pub fn spawn_freight_train(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     mut telemetry: ResMut<SimTelemetry>,
 ) {
     let maritime_blue = materials.add(StandardMaterial {
@@ -99,6 +100,8 @@ pub fn spawn_freight_train(
                 Visibility::Hidden,
             ))
             .id();
+        let codes = crate::labels::container_codes(&mut meshes, &mut materials, &mut images);
+        crate::labels::spawn_container_code(&mut commands, &codes[(idx + 2) % codes.len()], slot_ent, 6.8, 2.25, 2.35);
         cargo_slots.push(slot_ent);
     }
 
@@ -173,6 +176,18 @@ pub fn spawn_freight_train(
             }
         })
         .id();
+
+    {
+        use crate::labels::{make_label, spawn_label, FACE_NEG_Z, FACE_POS_Z};
+        let number = make_label(&mut meshes, &mut materials, &mut images, "PY 2401", Color::srgb(0.02, 0.42, 0.68), 0.3);
+        let road = make_label(&mut meshes, &mut materials, &mut images, "PORTYARD RAIL", Color::WHITE, 0.28);
+        let mark = make_label(&mut meshes, &mut materials, &mut images, "PYTX 7701", Color::srgb(0.18, 0.22, 0.27), 0.26);
+        for (z, yaw) in [(1.0_f32, FACE_POS_Z), (-1.0, FACE_NEG_Z)] {
+            spawn_label(&mut commands, &number, Vec3::new(3.4, 2.1, z * 1.36), yaw, Some(train_root));
+            spawn_label(&mut commands, &road, Vec3::new(-2.2, 1.42, z * 1.075), yaw, Some(train_root));
+            spawn_label(&mut commands, &mark, Vec3::new(tank_x - 2.0, 2.8, z * 1.24), yaw, Some(train_root));
+        }
+    }
 
     for slot in cargo_slots {
         commands.entity(slot).insert(ChildOf(train_root));

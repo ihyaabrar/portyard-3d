@@ -17,6 +17,7 @@ pub fn spawn_ground_and_port(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     textures: Res<ProceduralTextures>,
 ) {
     // 1. Mega-Map Maritime Ocean (360m x 140m) with procedural ripple texture
@@ -278,8 +279,8 @@ pub fn spawn_ground_and_port(
     ));
 
     // Expanded Port Container Yard Stacks (ribbed multi-tier blocks on West & East quay)
-    spawn_quay_container_stacks(&mut commands, &mut meshes, &mut materials);
-    spawn_road_furniture(&mut commands, &mut meshes, &mut materials);
+    spawn_quay_container_stacks(&mut commands, &mut meshes, &mut materials, &mut images);
+    spawn_road_furniture(&mut commands, &mut meshes, &mut materials, &mut images);
 }
 
 /// Kerbs, drains, edge and centre lines, zebra crossings, stop lines, lane arrows,
@@ -288,8 +289,13 @@ fn spawn_road_furniture(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<StandardMaterial>>,
+    images: &mut ResMut<Assets<Image>>,
 ) {
     use crate::meshkit::Kit;
+    use crate::labels::{make_label, spawn_label, FACE_NEG_X, FACE_NEG_Z, FACE_POS_X, FACE_POS_Z};
+    let stop = make_label(meshes, materials, images, "STOP", Color::WHITE, 0.16);
+    let limit = make_label(meshes, materials, images, "30", Color::srgb(0.08, 0.09, 0.10), 0.26);
+    let gate = make_label(meshes, materials, images, "PORT GATE", Color::WHITE, 0.22);
     let kerb = Color::srgb(0.78, 0.80, 0.83);
     let paint_white = Color::srgb(0.97, 0.98, 1.0);
     let grate = Color::srgb(0.16, 0.18, 0.20);
@@ -414,6 +420,8 @@ fn spawn_road_furniture(
                 Transform::from_xyz(sx, 2.4, sz + face * 0.06).with_rotation(face_rot),
                 red,
             );
+            let yaw = if face > 0.0 { FACE_POS_Z } else { FACE_NEG_Z };
+            spawn_label(commands, &stop, Vec3::new(sx, 2.4, sz + face * 0.09), yaw, None);
         }
     }
     for (x, z) in [(-86.0_f32, -1.4_f32), (86.0, -1.4)] {
@@ -428,8 +436,10 @@ fn spawn_road_furniture(
             k.rod_y(0.05, 2.9, Vec3::new(x + dx, 1.45, z - 1.2), pole);
         }
         k.cube(Vec3::new(1.6, 0.7, 0.04), Vec3::new(x, 2.7, z - 1.2), sign_blue);
-        k.cube(Vec3::new(1.45, 0.05, 0.045), Vec3::new(x, 2.55, z - 1.2), paint_white);
-        k.cube(Vec3::new(0.8, 0.05, 0.045), Vec3::new(x - 0.3, 2.8, z - 1.2), paint_white);
+        spawn_label(commands, &limit, Vec3::new(x - 0.03, 2.45, z), FACE_NEG_X, None);
+        spawn_label(commands, &limit, Vec3::new(x + 0.03, 2.45, z), FACE_POS_X, None);
+        spawn_label(commands, &gate, Vec3::new(x, 2.7, z - 1.2 + 0.03), FACE_POS_Z, None);
+        spawn_label(commands, &gate, Vec3::new(x, 2.7, z - 1.2 - 0.03), FACE_NEG_Z, None);
     }
 
     commands.spawn((
@@ -599,8 +609,10 @@ fn spawn_quay_container_stacks(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<StandardMaterial>>,
+    images: &mut ResMut<Assets<Image>>,
 ) {
     let container_mesh = meshes.add(crate::meshkit::container(4.8, 2.1, 2.1));
+    let codes = crate::labels::container_codes(meshes, materials, images);
     let palette = [
         materials.add(StandardMaterial {
             base_color: Color::srgb(0.02, 0.44, 0.70),
@@ -646,11 +658,15 @@ fn spawn_quay_container_stacks(
     for (x, z, tiers, color_offset) in stacks {
         for t in 0..tiers {
             let mat = palette[(color_offset + t) % palette.len()].clone();
-            commands.spawn((
-                Mesh3d(container_mesh.clone()),
-                MeshMaterial3d(mat),
-                Transform::from_xyz(x, 1.05 + (t as f32) * 2.12, z),
-            ));
+            let ent = commands
+                .spawn((
+                    Mesh3d(container_mesh.clone()),
+                    MeshMaterial3d(mat),
+                    Transform::from_xyz(x, 1.05 + (t as f32) * 2.12, z),
+                ))
+                .id();
+            let code = &codes[(color_offset * 3 + t) % codes.len()];
+            crate::labels::spawn_container_code(commands, code, ent, 4.8, 2.1, 2.1);
         }
     }
 }

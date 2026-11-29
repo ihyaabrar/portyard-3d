@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use crate::labels::{container_codes, make_label, spawn_container_code, spawn_label, FACE_NEG_X};
 use crate::meshkit::{hull_band, HullSpec, Kit};
 use std::f32::consts::FRAC_PI_2;
 use crate::manifest::{CargoCategory, ManifestRegistry};
@@ -50,7 +51,11 @@ pub fn spawn_cargo_ship(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
+    // Filled inside the ship's child closure, lettered once the entities exist
+    let mut container_ents: Vec<Entity> = Vec::new();
+    let mut name_spots: Vec<(Vec3, f32)> = Vec::new();
     // Vertex-coloured kit meshes (hull, superstructure) sit on a white base material
     let paint = materials.add(StandardMaterial {
         base_color: Color::WHITE,
@@ -121,7 +126,7 @@ pub fn spawn_cargo_ship(
     // =========================================================================
     // HERO CONTAINER CARGO SHIP (SHIP-01) — 42m Detailed Maritime Vessel
     // =========================================================================
-    commands
+    let ship_ent = commands
         .spawn((
             CargoShip {
                 number: 1,
@@ -292,15 +297,38 @@ pub fn spawn_cargo_ship(
                         let mat = container_palette[(col + row * 2 + tier) % container_palette.len()]
                             .clone();
                         let cy = 4.35 + (tier as f32) * 2.02;
-                        ship.spawn((
-                            Mesh3d(cont_mesh.clone()),
-                            MeshMaterial3d(mat),
-                            Transform::from_xyz(cx, cy, cz),
-                        ));
+                        let ent = ship
+                            .spawn((
+                                Mesh3d(cont_mesh.clone()),
+                                MeshMaterial3d(mat),
+                                Transform::from_xyz(cx, cy, cz),
+                            ))
+                            .id();
+                        container_ents.push(ent);
                     }
                 }
             }
-        });
+
+            // Ship name on both bows, lying flush with the flaring shell, and on the transom
+            let (nx, ny) = (15.5_f32, 2.7_f32);
+            let slope = spec.half_width_at_x(nx + 0.5, ny) - spec.half_width_at_x(nx - 0.5, ny);
+            let hw = spec.half_width_at_x(nx, ny) + 0.05;
+            name_spots.push((Vec3::new(nx, ny, hw), (-slope).atan2(1.0)));
+            name_spots.push((Vec3::new(nx, ny, -hw), (-slope).atan2(-1.0)));
+            name_spots.push((Vec3::new(spec.x_at(0.0, 2.9) - 0.05, 2.9, 0.0), FACE_NEG_X));
+        })
+        .id();
+
+    let codes = container_codes(&mut meshes, &mut materials, &mut images);
+    for (i, ent) in container_ents.into_iter().enumerate() {
+        spawn_container_code(&mut commands, &codes[i % codes.len()], ent, 4.4, 1.95, 2.1);
+    }
+    let name = make_label(&mut meshes, &mut materials, &mut images, "PORTYARD STAR", Color::WHITE, 0.55);
+    for (pos, yaw) in name_spots {
+        spawn_label(&mut commands, &name, pos, yaw, Some(ship_ent));
+    }
+    let home = make_label(&mut meshes, &mut materials, &mut images, "JAKARTA", Color::WHITE, 0.32);
+    spawn_label(&mut commands, &home, Vec3::new(-17.97, 2.3, 0.0), FACE_NEG_X, Some(ship_ent));
 
     // =========================================================================
     // HARBOR ESCORT TUGBOAT (Near Ship Bow: X = +32.0, Z = -20.5)

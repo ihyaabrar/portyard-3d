@@ -111,6 +111,7 @@ pub fn spawn_storage_racks(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     mut registry: ResMut<RackRegistry>,
 ) {
     let rack_mat = materials.add(StandardMaterial {
@@ -144,6 +145,8 @@ pub fn spawn_storage_racks(
             for (bay_idx, &bx) in bay_offsets_x.iter().enumerate() {
                 let slot_x = cx + bx;
                 let code = format!("{}-B{}-L{}", unit_name, bay_idx + 1, tier_idx + 1);
+                let art = crate::labels::make_label(&mut meshes, &mut materials, &mut images, &code, Color::srgb(0.08, 0.09, 0.10), 0.06);
+                crate::labels::spawn_label(&mut commands, &art, Vec3::new(slot_x, ty, cz - 0.862), crate::labels::FACE_NEG_Z, None);
                 registry.slots.push(RackSlot {
                     code,
                     position: Vec3::new(slot_x, ty + 0.07, cz),
@@ -223,7 +226,6 @@ fn rack_unit_mesh(tier_heights: &[f32; 3]) -> Mesh {
             }
             // Location label on the front beam
             k.cube(Vec3::new(0.34, 0.10, 0.006), Vec3::new(bx, ty, -0.856), white);
-            k.cube(Vec3::new(0.24, 0.03, 0.007), Vec3::new(bx, ty, -0.857), black);
         }
     }
     k.build()

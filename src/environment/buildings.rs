@@ -12,6 +12,7 @@ pub fn spawn_industrial_buildings(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let white_clean = materials.add(StandardMaterial {
         base_color: Color::srgb(0.97, 0.98, 1.0),
@@ -408,6 +409,17 @@ pub fn spawn_industrial_buildings(
         });
 
     crate::environment::building_details::spawn_building_details(&mut commands, &mut meshes, &mut materials);
+    // Names on each building's front band, all facing north toward the roads
+    for (text, pos, h) in [
+        ("CUSTOMS HQ", Vec3::new(42.0, 11.6, 39.22), 0.45),
+        ("COLD STORAGE", Vec3::new(42.0, 6.7, 9.85), 0.5),
+        ("ASSEMBLY PLANT", Vec3::new(-44.0, 8.3, 8.82), 0.6),
+        ("DISPATCH CENTER", Vec3::new(0.0, 6.9, 39.27), 0.55),
+        ("PORT CONTROL", Vec3::new(46.0, 3.65, -6.13), 0.35),
+    ] {
+        let art = crate::labels::make_label(&mut meshes, &mut materials, &mut images, text, Color::WHITE, h);
+        crate::labels::spawn_label(&mut commands, &art, pos, crate::labels::FACE_NEG_Z, None);
+    }
 
     // =========================================================================
     // HARBOR BREAKWATER PIER & LIGHTHOUSE (Far North-West: X = -64.0, Z = -46.0)

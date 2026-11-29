@@ -45,7 +45,9 @@ pub fn spawn_sts_crane(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
+    let codes = crate::labels::container_codes(&mut meshes, &mut materials, &mut images);
     // Primary STS Crane (STS-01) working mid ship bays
     spawn_detailed_sts_crane(
         &mut commands,
@@ -58,6 +60,7 @@ pub fn spawn_sts_crane(
         -2.0,
         -2.5,
         false,
+        &codes[0],
     );
     // Secondary STS Crane (STS-02) working forward ship bays with offset phase!
     spawn_detailed_sts_crane(
@@ -71,6 +74,7 @@ pub fn spawn_sts_crane(
         -8.2,
         -2.2,
         true,
+        &codes[3],
     );
 }
 
@@ -86,6 +90,7 @@ fn spawn_detailed_sts_crane(
     initial_trolley_z: f32,
     initial_hoist_y: f32,
     initial_carrying: bool,
+    payload_code: &crate::labels::LabelArt,
 ) {
     // Vertex-coloured kit meshes for frame, trolley and spreader
     let paint = materials.add(StandardMaterial {
@@ -170,6 +175,7 @@ fn spawn_detailed_sts_crane(
             ChildOf(spreader_entity),
         ))
         .id();
+    crate::labels::spawn_container_code(commands, payload_code, payload_entity, 4.4, 1.95, 2.1);
 
     let crane_root = commands
         .spawn((

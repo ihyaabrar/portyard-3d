@@ -7,7 +7,7 @@ use crate::manifest::ManifestRegistry;
 use crate::physics::{drive_with_physics, SpatialVehicleCache, VehiclePhysics};
 use crate::simulation::{OperationMode, SimConfig, SimTelemetry};
 use crate::vehicles::truck::{FlatbedTruck, TruckPhase};
-use crate::vehicles::{move_towards_xz, rotate_towards_yaw, AmberBeacon, VehicleTag};
+use crate::vehicles::{move_towards_xz, rotate_towards_yaw, AmberBeacon, SpinWheel, VehicleTag};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ForkliftPhase {
@@ -351,11 +351,13 @@ fn spawn_single_forklift(
             let axle = Quat::from_rotation_y(FRAC_PI_2);
             for wx in [-0.62_f32, 0.62] {
                 fl.spawn((
+                    SpinWheel::new(0.30),
                     Mesh3d(a.drive_wheel.clone()),
                     MeshMaterial3d(a.chrome.clone()),
                     Transform::from_xyz(wx, 0.30, 0.64).with_rotation(axle),
                 ));
                 fl.spawn((
+                    SpinWheel::new(0.25),
                     Mesh3d(a.steer_wheel.clone()),
                     MeshMaterial3d(a.chrome.clone()),
                     Transform::from_xyz(wx * 0.92, 0.25, -0.66).with_rotation(axle),
