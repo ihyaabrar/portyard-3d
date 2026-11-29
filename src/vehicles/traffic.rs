@@ -59,6 +59,13 @@ pub fn spawn_yard_traffic(
         perceptual_roughness: 0.25,
         ..default()
     });
+    // Vertex-coloured wheels need a matte base so the tyres stay black
+    let wheel_paint = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        perceptual_roughness: 0.6,
+        metallic: 0.1,
+        ..default()
+    });
     let chassis_dark = materials.add(StandardMaterial {
         base_color: Color::srgb(0.16, 0.20, 0.25),
         perceptual_roughness: 0.75,
@@ -136,7 +143,7 @@ pub fn spawn_yard_traffic(
             Visibility::default(),
         ))
         .with_children(|v| {
-            spawn_chassis_and_wheels(v, &mut meshes, &chassis_dark, &silver_steel);
+            spawn_chassis_and_wheels(v, &mut meshes, &chassis_dark, &wheel_paint);
             v.spawn((
                 Mesh3d(meshes.add(Cuboid::new(2.1, 2.0, 1.85))),
                 MeshMaterial3d(white_clean.clone()),
@@ -219,7 +226,7 @@ pub fn spawn_yard_traffic(
             Visibility::default(),
         ))
         .with_children(|v| {
-            spawn_chassis_and_wheels(v, &mut meshes, &chassis_dark, &silver_steel);
+            spawn_chassis_and_wheels(v, &mut meshes, &chassis_dark, &wheel_paint);
             v.spawn((
                 Mesh3d(meshes.add(Cuboid::new(2.1, 2.0, 1.85))),
                 MeshMaterial3d(maritime_blue.clone()),
@@ -317,7 +324,7 @@ pub fn spawn_yard_traffic(
             Visibility::default(),
         ))
         .with_children(|v| {
-            spawn_chassis_and_wheels(v, &mut meshes, &chassis_dark, &silver_steel);
+            spawn_chassis_and_wheels(v, &mut meshes, &chassis_dark, &wheel_paint);
             v.spawn((
                 Mesh3d(meshes.add(Cuboid::new(1.98, 1.98, 1.7))),
                 MeshMaterial3d(white_clean),

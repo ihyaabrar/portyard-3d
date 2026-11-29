@@ -63,6 +63,11 @@ pub fn roll_angle(axle: Vec3, travel: Vec3, radius: f32) -> f32 {
     travel.dot(axle.cross(Vec3::Y)) / radius
 }
 
+/// Six lug nuts repeat every 60 degrees; turning more than a third of that per frame
+/// strobes (the wheel seems to stop or run backwards), so the visible spin is capped.
+/// shortcut: fast wheels turn slower than true rolling, fine at yard speeds.
+const MAX_SPIN_PER_FRAME: f32 = 0.3;
+
 fn spin_wheels(mut q: Query<(&mut SpinWheel, &mut Transform, &GlobalTransform)>) {
     for (mut w, mut tf, gt) in &mut q {
         let p = gt.translation();
@@ -70,7 +75,7 @@ fn spin_wheels(mut q: Query<(&mut SpinWheel, &mut Transform, &GlobalTransform)>)
             let angle = roll_angle(*gt.back(), p - last, w.radius);
             // Ignore teleports (respawn, reset) so a wheel doesn't whirl once
             if angle.abs() < 3.0 {
-                tf.rotate_local_z(angle);
+                tf.rotate_local_z(angle.clamp(-MAX_SPIN_PER_FRAME, MAX_SPIN_PER_FRAME));
             }
         }
         w.last = Some(p);
@@ -88,6 +93,26 @@ mod tests {
         let a = roll_angle(Vec3::Z, Vec3::new(0.5, 0.0, 0.0), 0.5);
         assert!((a + 1.0).abs() < 1e-5);
         assert_eq!(roll_angle(Vec3::Z, Vec3::new(0.0, 0.0, 2.0), 0.5), 0.0);
+    }
+
+    #[test]
+    fn spin_system_rolls_child_wheel_forward_and_keeps_it_upright() {
+        let mut app = App::new();
+        app.add_plugins(bevy::transform::TransformPlugin).add_systems(Update, spin_wheels);
+        let truck = app.world_mut().spawn(Transform::default()).id();
+        let wheel = app
+            .world_mut()
+            .spawn((SpinWheel::new(0.5), Transform::from_xyz(0.0, 0.5, 1.0), ChildOf(truck)))
+            .id();
+        app.update();
+        for _ in 0..10 {
+            app.world_mut().get_mut::<Transform>(truck).unwrap().translation.x += 0.05;
+            app.update();
+        }
+        let rot = app.world().get::<Transform>(wheel).unwrap().rotation;
+        assert!((rot * Vec3::Z - Vec3::Z).length() < 1e-4, "axle must stay on Z");
+        let top = rot * Vec3::Y;
+        assert!(top.x > 0.3, "top of the wheel moves forward with the truck, got {top:?}");
     }
 }
 

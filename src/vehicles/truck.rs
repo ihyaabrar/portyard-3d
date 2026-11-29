@@ -327,7 +327,8 @@ pub fn spawn_truck_entity(
                             TruckWheel,
                             SpinWheel::new(0.46),
                             Mesh3d(a.wheel.clone()),
-                            MeshMaterial3d(a.chrome.clone()),
+                            // Matte paint: a metallic finish turns the black rubber silver
+                            MeshMaterial3d(a.paint.clone()),
                             Transform::from_xyz(wx, 0.46, side * wz),
                         ));
                     }

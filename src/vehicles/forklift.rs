@@ -353,13 +353,13 @@ fn spawn_single_forklift(
                 fl.spawn((
                     SpinWheel::new(0.30),
                     Mesh3d(a.drive_wheel.clone()),
-                    MeshMaterial3d(a.chrome.clone()),
+                    MeshMaterial3d(a.paint.clone()),
                     Transform::from_xyz(wx, 0.30, 0.64).with_rotation(axle),
                 ));
                 fl.spawn((
                     SpinWheel::new(0.25),
                     Mesh3d(a.steer_wheel.clone()),
-                    MeshMaterial3d(a.chrome.clone()),
+                    MeshMaterial3d(a.paint.clone()),
                     Transform::from_xyz(wx * 0.92, 0.25, -0.66).with_rotation(axle),
                 ));
             }
