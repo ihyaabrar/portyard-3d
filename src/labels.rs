@@ -119,7 +119,7 @@ pub fn make_label(
 }
 
 /// Spawns a label facing `facing` (+Z at yaw 0) at `pos`, under `parent` if given.
-pub fn spawn_label(commands: &mut Commands, art: &LabelArt, pos: Vec3, yaw: f32, parent: Option<Entity>) {
+pub fn spawn_label(commands: &mut Commands, art: &LabelArt, pos: Vec3, yaw: f32, parent: Option<Entity>) -> Entity {
     let mut e = commands.spawn((
         NotShadowCaster,
         Mesh3d(art.mesh.clone()),
@@ -129,6 +129,7 @@ pub fn spawn_label(commands: &mut Commands, art: &LabelArt, pos: Vec3, yaw: f32,
     if let Some(p) = parent {
         e.insert(ChildOf(p));
     }
+    e.id()
 }
 
 /// Yaw that turns a label's +Z normal to face the given world direction.

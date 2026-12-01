@@ -5,6 +5,7 @@
 
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, TAU};
+use crate::environment::buildings::Cutaway;
 use crate::meshkit::{darker, Kit};
 
 const WHITE: Color = Color::srgb(0.97, 0.98, 1.0);
@@ -25,10 +26,7 @@ pub fn spawn_building_details(
 ) {
     let mut k = Kit::new();
     let mut g = Kit::new();
-    factory(&mut k, &mut g);
-    cold_storage(&mut k, &mut g);
     hq(&mut k, &mut g);
-    outbound(&mut k);
     tower(&mut k, &mut g);
     fuel_depot(&mut k);
     lighthouse(&mut k, &mut g);
@@ -49,38 +47,52 @@ pub fn spawn_building_details(
     });
     for x in FACTORY_SHUTTERS {
         commands.spawn((
+            Cutaway("BLDG-FACTORY"),
+            Visibility::default(),
             crate::environment::buildings::GarageDoor::new(2.2, 4.4),
             Mesh3d(curtain.clone()),
             MeshMaterial3d(curtain_mat.clone()),
             Transform::from_xyz(x, 2.2, 8.96),
         ));
         commands.spawn((
+            Cutaway("BLDG-FACTORY"),
+            Visibility::default(),
             Mesh3d(opening.clone()),
             MeshMaterial3d(opening_mat.clone()),
             Transform::from_xyz(x, 2.2, 8.99),
         ));
     }
 
-    commands.spawn((
-        bevy::light::NotShadowCaster,
-        Mesh3d(meshes.add(k.build())),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::WHITE,
-            perceptual_roughness: 0.5,
-            metallic: 0.2,
-            ..default()
-        })),
-    ));
-    commands.spawn((
-        bevy::light::NotShadowCaster,
-        Mesh3d(meshes.add(g.build())),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgb(0.12, 0.34, 0.54),
-            perceptual_roughness: 0.08,
-            metallic: 0.65,
-            ..default()
-        })),
-    ));
+    let paint = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        perceptual_roughness: 0.5,
+        metallic: 0.2,
+        ..default()
+    });
+    let glass = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.12, 0.34, 0.54),
+        perceptual_roughness: 0.08,
+        metallic: 0.65,
+        ..default()
+    });
+    let mut put = |kit: Kit, mat: &Handle<StandardMaterial>, cut: Option<&'static str>| {
+        let mut e = commands.spawn((bevy::light::NotShadowCaster, Mesh3d(meshes.add(kit.build())), MeshMaterial3d(mat.clone())));
+        if let Some(id) = cut {
+            e.insert((Cutaway(id), Visibility::default()));
+        }
+    };
+    put(k, &paint, None);
+    put(g, &glass, None);
+    // Buildings vehicles drive into get their own meshes so the cutaway can hide them
+    let (mut fk, mut fg, mut ck, mut cg, mut ok) = (Kit::new(), Kit::new(), Kit::new(), Kit::new(), Kit::new());
+    factory(&mut fk, &mut fg);
+    cold_storage(&mut ck, &mut cg);
+    outbound(&mut ok);
+    put(fk, &paint, Some("BLDG-FACTORY"));
+    put(fg, &glass, Some("BLDG-FACTORY"));
+    put(ck, &paint, Some("BLDG-COLD"));
+    put(cg, &glass, Some("BLDG-COLD"));
+    put(ok, &paint, Some("BLDG-SOUTH"));
 }
 
 /// Vertical panel joints on a wall facing -Z (or +Z) between x0..x1.

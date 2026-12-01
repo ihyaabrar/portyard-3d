@@ -8,6 +8,25 @@ pub struct TowerRadar;
 #[derive(Component)]
 pub struct LighthouseBeam;
 
+/// Part of an enclosed building that is hidden while the followed vehicle is inside it,
+/// so the camera sees the vehicle instead of a solid block. Holds the picking box id.
+#[derive(Component)]
+pub struct Cutaway(pub &'static str);
+
+/// The building currently cut away; set by the follow camera, which then stops dodging its walls.
+#[derive(Resource, Default)]
+pub struct HiddenBuilding(pub Option<&'static str>);
+
+/// Applies the camera's choice of `HiddenBuilding` to the tagged parts.
+pub fn update_cutaway(hidden: Res<HiddenBuilding>, mut parts: Query<(&Cutaway, &mut Visibility)>) {
+    if !hidden.is_changed() {
+        return;
+    }
+    for (part, mut vis) in &mut parts {
+        *vis = if Some(part.0) == hidden.0 { Visibility::Hidden } else { Visibility::Inherited };
+    }
+}
+
 /// Roller door that coils up toward its lintel while a yard vehicle is close.
 #[derive(Component)]
 pub struct GarageDoor {
@@ -182,7 +201,7 @@ pub fn spawn_industrial_buildings(
     // BUILDING 2: MANUFACTURING ASSEMBLY PLANT & 3 SILOS (West Zone: X = -44.0, Z = +17.5)
     // =========================================================================
     commands
-        .spawn((Transform::from_xyz(-44.0, 0.0, 17.5), Visibility::default()))
+        .spawn((Cutaway("BLDG-FACTORY"), Transform::from_xyz(-44.0, 0.0, 17.5), Visibility::default()))
         .with_children(|f| {
             // Main factory production hall
             f.spawn((
@@ -260,7 +279,7 @@ pub fn spawn_industrial_buildings(
     // BUILDING 3: COLD STORAGE & REEFER FACILITY (East Zone: X = +42.0, Z = +17.5)
     // =========================================================================
     commands
-        .spawn((Transform::from_xyz(42.0, 0.0, 17.5), Visibility::default()))
+        .spawn((Cutaway("BLDG-COLD"), Transform::from_xyz(42.0, 0.0, 17.5), Visibility::default()))
         .with_children(|c| {
             // Insulated pure-white cryo building
             c.spawn((
@@ -414,7 +433,7 @@ pub fn spawn_industrial_buildings(
     // BUILDING 6: SOUTH OUTBOUND DISPATCH WAREHOUSE (Center South: X = 0.0, Z = +47.0)
     // =========================================================================
     commands
-        .spawn((Transform::from_xyz(0.0, 0.0, 47.0), Visibility::default()))
+        .spawn((Cutaway("BLDG-SOUTH"), Transform::from_xyz(0.0, 0.0, 47.0), Visibility::default()))
         .with_children(|w| {
             w.spawn((
                 Mesh3d(meshes.add(Cuboid::new(30.0, 7.2, 15.0))),
@@ -461,15 +480,18 @@ pub fn spawn_industrial_buildings(
 
     crate::environment::building_details::spawn_building_details(&mut commands, &mut meshes, &mut materials);
     // Names on each building's front band, all facing north toward the roads
-    for (text, pos, h) in [
-        ("CUSTOMS HQ", Vec3::new(42.0, 11.6, 39.22), 0.45),
-        ("COLD STORAGE", Vec3::new(42.0, 6.7, 9.85), 0.5),
-        ("ASSEMBLY PLANT", Vec3::new(-44.0, 8.3, 8.82), 0.6),
-        ("DISPATCH CENTER", Vec3::new(0.0, 6.9, 39.27), 0.55),
-        ("PORT CONTROL", Vec3::new(62.0, 3.65, -9.13), 0.35),
+    for (text, pos, h, cut) in [
+        ("CUSTOMS HQ", Vec3::new(42.0, 11.6, 39.22), 0.45, None),
+        ("COLD STORAGE", Vec3::new(42.0, 6.7, 9.85), 0.5, Some("BLDG-COLD")),
+        ("ASSEMBLY PLANT", Vec3::new(-44.0, 8.3, 8.82), 0.6, Some("BLDG-FACTORY")),
+        ("DISPATCH CENTER", Vec3::new(0.0, 6.9, 39.27), 0.55, Some("BLDG-SOUTH")),
+        ("PORT CONTROL", Vec3::new(62.0, 3.65, -9.13), 0.35, None),
     ] {
         let art = crate::labels::make_label(&mut meshes, &mut materials, &mut images, text, Color::WHITE, h);
-        crate::labels::spawn_label(&mut commands, &art, pos, crate::labels::FACE_NEG_Z, None);
+        let label = crate::labels::spawn_label(&mut commands, &art, pos, crate::labels::FACE_NEG_Z, None);
+        if let Some(id) = cut {
+            commands.entity(label).insert((Cutaway(id), Visibility::default()));
+        }
     }
 
     // =========================================================================

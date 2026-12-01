@@ -16,6 +16,7 @@ pub struct EnvironmentPlugin;
 impl Plugin for EnvironmentPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<racks::RackRegistry>()
+            .init_resource::<buildings::HiddenBuilding>()
             .add_systems(
                 Startup,
                 (
@@ -39,6 +40,7 @@ impl Plugin for EnvironmentPlugin {
                     ground::animate_ocean_surface,
                     buildings::animate_port_structures,
                     buildings::animate_garage_doors,
+                    buildings::update_cutaway,
                     rail_station::animate_rmg_crane,
                     effects::animate_atmospheric_effects,
                     warehouse::update_dock_status_light,

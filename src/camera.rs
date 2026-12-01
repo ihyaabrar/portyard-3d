@@ -50,7 +50,7 @@ impl Default for OrbitCamera {
 
 fn spawn_orbit_camera(mut commands: Commands) {
     let mut cam = OrbitCamera::default();
-    let tf = compute_camera_transform(&mut cam, 1.0);
+    let tf = compute_camera_transform(&mut cam, 1.0, None);
     commands.spawn((
         Camera3d::default(),
         // HDR + bloom so beacons, floodlights and lighthouse read as light sources at night;
@@ -77,12 +77,19 @@ fn spawn_orbit_camera(mut commands: Commands) {
 }
 
 /// `blend` is how far the building correction moves toward its new value this frame (1 = snap).
-fn compute_camera_transform(cam: &mut OrbitCamera, blend: f32) -> Transform {
-    let rot = Quat::from_euler(EulerRot::YXZ, cam.yaw, -cam.pitch, 0.0);
-    let raw = cam.focus + rot * Vec3::new(0.0, 0.0, cam.radius);
-    let fixed = keep_eye_outside(cam.focus, raw, crate::picking::solid_building_boxes());
+/// `hidden` is the cut-away building, which the eye may pass through.
+fn compute_camera_transform(cam: &mut OrbitCamera, blend: f32, hidden: Option<&str>) -> Transform {
+    let raw = orbit_eye(cam);
+    let boxes = crate::picking::solid_building_boxes()
+        .filter(|(id, ..)| Some(*id) != hidden)
+        .map(|(_, c, h)| (c, h));
+    let fixed = keep_eye_outside(cam.focus, raw, boxes);
     cam.eye_fix = cam.eye_fix.lerp(fixed - raw, blend);
     Transform::from_translation(raw + cam.eye_fix).looking_at(cam.focus, Vec3::Y)
+}
+
+fn orbit_eye(cam: &OrbitCamera) -> Vec3 {
+    cam.focus + Quat::from_euler(EulerRot::YXZ, cam.yaw, -cam.pitch, 0.0) * Vec3::new(0.0, 0.0, cam.radius)
 }
 
 /// Keeps the eye out of enclosed buildings by sliding it along the focus->eye ray. A target
@@ -260,6 +267,7 @@ fn update_orbit_camera(
     mut motion_reader: MessageReader<MouseMotion>,
     mut wheel_reader: MessageReader<MouseWheel>,
     mut cam_q: Query<(&mut OrbitCamera, &mut Transform)>,
+    mut hidden: Option<ResMut<crate::environment::buildings::HiddenBuilding>>,
 ) {
     let Ok((mut cam, mut tf)) = cam_q.single_mut() else {
         return;
@@ -331,7 +339,17 @@ fn update_orbit_camera(
 
     // ~0.4 s glide when the eye has to clear a building
     let blend = (time.delta_secs() * 6.0).min(1.0);
-    *tf = compute_camera_transform(&mut cam, blend);
+    // While following, cut away the building the vehicle is in, or else the one the eye
+    // would sit in, instead of pulling the eye up against the vehicle
+    let cut = config.follow_target.as_ref().and_then(|_| {
+        crate::picking::solid_building_at(cam.focus).or_else(|| crate::picking::solid_building_at(orbit_eye(&cam)))
+    });
+    if let Some(h) = hidden.as_mut() {
+        if h.0 != cut {
+            h.0 = cut;
+        }
+    }
+    *tf = compute_camera_transform(&mut cam, blend, cut);
 }
 
 #[cfg(test)]
@@ -358,5 +376,16 @@ mod tests {
         // Clear eye is untouched
         let clear = Vec3::new(10.0, 5.0, 0.0);
         assert_eq!(keep_eye_outside(focus, clear, [COLD].into_iter()), clear);
+    }
+
+    #[test]
+    fn vehicles_at_dock_doors_are_inside_their_building() {
+        use crate::picking::solid_building_at;
+        // Interior stops of REEFER-01 and VAN-01 (y +1 as in update_cutaway)
+        assert_eq!(solid_building_at(Vec3::new(42.0, 1.0, 13.5)), Some("BLDG-COLD"));
+        assert_eq!(solid_building_at(Vec3::new(-3.5, 1.0, 43.0)), Some("BLDG-SOUTH"));
+        assert_eq!(solid_building_at(Vec3::new(-50.0, 1.0, 13.0)), Some("BLDG-FACTORY"));
+        // On the road outside
+        assert_eq!(solid_building_at(Vec3::new(-50.0, 1.0, 4.4)), None);
     }
 }
