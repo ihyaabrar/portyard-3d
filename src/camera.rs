@@ -75,7 +75,46 @@ fn spawn_orbit_camera(mut commands: Commands) {
 fn compute_camera_transform(cam: &OrbitCamera) -> Transform {
     let rot = Quat::from_euler(EulerRot::YXZ, cam.yaw, -cam.pitch, 0.0);
     let offset = rot * Vec3::new(0.0, 0.0, cam.radius);
-    Transform::from_translation(cam.focus + offset).looking_at(cam.focus, Vec3::Y)
+    let eye = keep_eye_outside(cam.focus, cam.focus + offset, crate::picking::solid_building_boxes());
+    Transform::from_translation(eye).looking_at(cam.focus, Vec3::Y)
+}
+
+/// Keeps the eye out of enclosed buildings by sliding it along the focus->eye ray. A target
+/// inside (a vehicle that drove indoors) backs the eye well clear of the wall and above the
+/// roof so the whole building frames where it went; a target outside pulls the eye back in
+/// front of the building so no wall blocks the view.
+fn keep_eye_outside(focus: Vec3, mut eye: Vec3, boxes: impl Iterator<Item = (Vec3, Vec3)>) -> Vec3 {
+    const PAD: f32 = 0.6;
+    for (center, half) in boxes {
+        let (lo, hi) = (center - half - Vec3::splat(PAD), center + half + Vec3::splat(PAD));
+        let inside = |p: Vec3| p.cmpge(lo).all() && p.cmple(hi).all();
+        if !inside(eye) {
+            continue;
+        }
+        let span = eye - focus;
+        let len = span.length();
+        if len < 1e-3 {
+            continue;
+        }
+        let dir = span / len;
+        // Slab test: entry and exit distances of the focus->eye ray through the box
+        let (mut t_in, mut t_out) = (f32::NEG_INFINITY, f32::INFINITY);
+        for a in 0..3 {
+            if dir[a].abs() < 1e-6 {
+                continue;
+            }
+            let (t1, t2) = ((lo[a] - focus[a]) / dir[a], (hi[a] - focus[a]) / dir[a]);
+            t_in = t_in.max(t1.min(t2));
+            t_out = t_out.min(t1.max(t2));
+        }
+        if inside(focus) {
+            eye = focus + dir * (t_out + 8.0);
+            eye.y = eye.y.max(hi.y + 3.0);
+        } else {
+            eye = focus + dir * (t_in - 0.5).max(2.0);
+        }
+    }
+    eye
 }
 
 fn apply_camera_presets(
@@ -285,4 +324,31 @@ fn update_orbit_camera(
     cam.radius += (cam.target_radius - cam.radius) * lerp_t;
 
     *tf = compute_camera_transform(&cam);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const COLD: (Vec3, Vec3) = (Vec3::new(42.0, 3.8, 17.5), Vec3::new(13.0, 4.2, 8.2));
+
+    fn inside(p: Vec3) -> bool {
+        let (c, h) = COLD;
+        (p - c).abs().cmple(h + Vec3::splat(0.6)).all()
+    }
+
+    #[test]
+    fn eye_inside_building_moves_out() {
+        // Target indoors: eye ends up past the wall on the same side
+        let eye = keep_eye_outside(Vec3::new(42.0, 1.0, 14.0), Vec3::new(42.0, 3.0, 11.0), [COLD].into_iter());
+        assert!(!inside(eye), "{eye:?}");
+        assert!(eye.z < 11.0);
+        // Target outdoors: eye pulled back in front of the building, toward the target
+        let focus = Vec3::new(42.0, 1.0, 3.0);
+        let eye = keep_eye_outside(focus, Vec3::new(42.0, 3.0, 12.0), [COLD].into_iter());
+        assert!(!inside(eye) && eye.z < 9.0, "{eye:?}");
+        // Clear eye is untouched
+        let clear = Vec3::new(10.0, 5.0, 0.0);
+        assert_eq!(keep_eye_outside(focus, clear, [COLD].into_iter()), clear);
+    }
 }

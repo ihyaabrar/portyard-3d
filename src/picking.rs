@@ -168,6 +168,15 @@ pub struct LayoutBox {
 }
 
 /// Building footprints for the HUD minimap; same source as click picking.
+/// Enclosed buildings the camera must stay out of; the open-roof warehouse, platforms and
+/// the oil bund are left out so their presets can still look inside.
+pub fn solid_building_boxes() -> impl Iterator<Item = (Vec3, Vec3)> {
+    BUILDING_BOXES
+        .iter()
+        .filter(|b| matches!(b.id, "BLDG-FACTORY" | "BLDG-COLD" | "BLDG-HQ" | "BLDG-SOUTH" | "BLDG-TOWER"))
+        .map(|b| (b.center, b.half_extents))
+}
+
 pub fn layout_boxes() -> Vec<LayoutBox> {
     BUILDING_BOXES
         .iter()
