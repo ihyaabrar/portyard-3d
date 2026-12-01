@@ -4,7 +4,7 @@ use crate::environment::rail_station::MAIN_TRACK_Z;
 use crate::manifest::{CargoCategory, ManifestRegistry};
 use crate::simulation::{SimConfig, SimTelemetry};
 use crate::meshkit::Kit;
-use crate::vehicles::VehicleTag;
+use crate::vehicles::{SpinWheel, VehicleTag};
 
 const TRAIN_SPAWN_X: f32 = -138.0;
 const TRAIN_STATION_X: f32 = 16.0;
@@ -107,6 +107,7 @@ pub fn spawn_freight_train(
 
     let tank_x = -40.5_f32;
     let bogie = meshes.add(bogie_mesh());
+    let wheelset = meshes.add(wheelset_mesh());
     let locomotive = meshes.add(locomotive_mesh());
     let flatcar = meshes.add(flatcar_mesh());
     let tank_frame = meshes.add(tank_car_frame_mesh());
@@ -173,6 +174,14 @@ pub fn spawn_freight_train(
                     MeshMaterial3d(paint.clone()),
                     Transform::from_xyz(bx, 0.0, 0.0),
                 ));
+                for dx in [-0.75_f32, 0.75] {
+                    tr.spawn((
+                        SpinWheel::new(0.38),
+                        Mesh3d(wheelset.clone()),
+                        MeshMaterial3d(paint.clone()),
+                        Transform::from_xyz(bx + dx, 0.38, 0.0),
+                    ));
+                }
             }
         })
         .id();
@@ -201,11 +210,11 @@ const LOCO_BLUE: Color = Color::srgb(0.02, 0.42, 0.68);
 const RAIL_STEEL: Color = Color::srgb(0.16, 0.20, 0.26);
 const SAFETY_YELLOW: Color = Color::srgb(0.95, 0.70, 0.10);
 
-/// Two-axle bogie: side frames with coil springs, bolster, axles and flanged wheels.
+/// Two-axle bogie frame: side frames with coil springs, brake cylinders and bolster.
+/// The wheelsets are separate entities so they can spin.
 fn bogie_mesh() -> Mesh {
     let mut k = Kit::new();
     let dark = Color::srgb(0.12, 0.14, 0.17);
-    let wheel_steel = Color::srgb(0.55, 0.58, 0.62);
     for side in [-1.0_f32, 1.0] {
         k.bevel(Vec3::new(2.5, 0.34, 0.12), 0.04, Transform::from_xyz(0.0, 0.50, side * 1.0), RAIL_STEEL);
         for dx in [-0.22_f32, 0.0, 0.22] {
@@ -215,13 +224,21 @@ fn bogie_mesh() -> Mesh {
         k.rod_x(0.08, 0.35, Vec3::new(0.0, 0.30, side * 0.62), dark);
     }
     k.cube(Vec3::new(0.40, 0.24, 2.0), Vec3::new(0.0, 0.66, 0.0), RAIL_STEEL);
-    for dx in [-0.75_f32, 0.75] {
-        k.rod_z(0.07, 2.1, Vec3::new(dx, 0.38, 0.0), dark);
-        for side in [-1.0_f32, 1.0] {
-            k.rod_z(0.38, 0.14, Vec3::new(dx, 0.38, side * 0.82), wheel_steel);
-            k.rod_z(0.43, 0.03, Vec3::new(dx, 0.38, side * 0.74), wheel_steel);
-            k.rod_z(0.12, 0.18, Vec3::new(dx, 0.38, side * 0.86), dark);
-        }
+    k.build()
+}
+
+/// One axle with its two flanged wheels, centred on the axle so it can spin in place.
+/// A dark web plate on each wheel makes the rotation readable.
+fn wheelset_mesh() -> Mesh {
+    let mut k = Kit::new();
+    let dark = Color::srgb(0.12, 0.14, 0.17);
+    let wheel_steel = Color::srgb(0.55, 0.58, 0.62);
+    k.rod_z(0.07, 2.1, Vec3::ZERO, dark);
+    for side in [-1.0_f32, 1.0] {
+        k.rod_z(0.38, 0.14, Vec3::new(0.0, 0.0, side * 0.82), wheel_steel);
+        k.rod_z(0.43, 0.03, Vec3::new(0.0, 0.0, side * 0.74), wheel_steel);
+        k.rod_z(0.12, 0.18, Vec3::new(0.0, 0.0, side * 0.86), dark);
+        k.cube(Vec3::new(0.08, 0.2, 0.16), Vec3::new(0.0, 0.22, side * 0.84), dark);
     }
     k.build()
 }

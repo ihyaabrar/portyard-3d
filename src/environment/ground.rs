@@ -324,6 +324,7 @@ fn spawn_road_furniture(
     // Ring road south kerb also opens for the dispatch dock driveway at x 3.5
     let mut ring_south = junctions.clone();
     ring_south.push((3.5, 2.6));
+    ring_south.push((-3.5, 2.6));
     kerb_x(&mut k, 34.12, -83.0, 83.0, &ring_south);
     // Avenue kerbs start past the warehouse apron (yard vehicles turn in at z 6-9) and the
     // west avenue opens at z 39-46 for the tanker's fuel depot driveway

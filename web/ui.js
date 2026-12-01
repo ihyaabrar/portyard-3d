@@ -36,6 +36,7 @@
       unit_fl1: "Forklift 01",
       unit_fl2: "Forklift 02",
       unit_reefer: "Cold-Chain Reefer",
+      unit_van: "Parts Delivery Van",
       unit_tanker: "Oil Tanker Truck",
       unit_shuttle: "Inventory -> Rail Truck",
       sec_zones: "Industrial Zones",
@@ -127,6 +128,7 @@
       unit_fl1: "Forklift 01",
       unit_fl2: "Forklift 02",
       unit_reefer: "Truk Pendingin",
+      unit_van: "Van Pengiriman Komponen",
       unit_tanker: "Truk Tangki Minyak",
       unit_shuttle: "Truk Inventory -> Stasiun",
       sec_zones: "Zona Bangunan",
@@ -246,6 +248,12 @@
     "Heading to Cold Storage": "Menuju Gudang Pendingin",
     "Approaching Cold Storage": "Mendekati Gudang Pendingin",
     "Loading at Cold Storage": "Muat di Gudang Pendingin",
+    "Delivering South Dispatch": "Antar ke Gudang Selatan",
+    "Returning to Plant": "Kembali ke Pabrik",
+    "Entering Assembly Plant": "Masuk Pabrik Perakitan",
+    "Loading at Assembly Plant": "Muat di Pabrik Perakitan",
+    "Hauling Parts -> Dispatch": "Antar Komponen -> Gudang Selatan",
+    "Unloading at Dispatch": "Bongkar di Gudang Selatan",
     "Transit -> South Warehouse": "Menuju Gudang Selatan",
     "Docking South Dispatch": "Parkir di Gudang Selatan",
     "Heading to Fuel Depot": "Menuju Stasiun BBM",
@@ -431,6 +439,7 @@
     setText("status-reefer", translateStatus(snap.reefer_status || ""));
     setText("status-tanker", translateStatus(snap.tanker_status || ""));
     setText("status-shuttle", translateStatus(snap.shuttle_status || ""));
+    setText("status-van", translateStatus(snap.van_status || ""));
 
     latestManifest = snap.manifest_items || [];
     renderManifestLedger();

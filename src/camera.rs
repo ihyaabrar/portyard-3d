@@ -111,7 +111,7 @@ fn apply_camera_presets(
                             cam.target_pitch = 0.36;
                             cam.target_radius = 22.0;
                         }
-                        "TRK-ACTIVE" | "REEFER-01" | "TANKER-01" | "RAIL-TRK-01" => {
+                        "TRK-ACTIVE" | "REEFER-01" | "TANKER-01" | "RAIL-TRK-01" | "VAN-01" => {
                             cam.target_yaw = 0.52;
                             cam.target_pitch = 0.40;
                             cam.target_radius = 14.5;

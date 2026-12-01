@@ -29,6 +29,7 @@ pub fn spawn_yard_traffic(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let white_clean = materials.add(StandardMaterial {
         base_color: Color::srgb(0.98, 0.99, 1.0),
@@ -385,6 +386,154 @@ pub fn spawn_yard_traffic(
             ));
             spawn_front_headlights(v, &mut meshes, &headlight_mat, 3.24);
         });
+
+    spawn_delivery_van(&mut commands, &mut meshes, &mut materials, &mut images, &wheel_paint);
+}
+
+/// VAN-01: parts van shuttling from the assembly plant's west shutter to the dispatch
+/// warehouse dock at x -3.5, through the yard's driveways and the west avenue.
+fn spawn_delivery_van(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    images: &mut Assets<Image>,
+    wheel_mat: &Handle<StandardMaterial>,
+) {
+    use crate::meshkit::{wheel, Kit};
+    let stop = |x: f32, z: f32, dwell_secs: f32, status_label: &'static str| RouteStop {
+        pos: Vec3::new(x, 0.0, z),
+        dwell_secs,
+        status_label,
+        manifest_event: None,
+    };
+    let stops = vec![
+        stop(-50.0, 4.4, 0.0, "Returning to Plant"),
+        stop(-50.0, 6.6, 0.0, "Entering Assembly Plant"),
+        RouteStop {
+            manifest_event: Some(("load", CargoCategory::Pallet, "ASSEMBLY PLANT", "SOUTH DISPATCH")),
+            ..stop(-50.0, 13.0, 3.5, "Loading at Assembly Plant")
+        },
+        stop(-50.0, 6.6, 0.0, "Hauling Parts -> Dispatch"),
+        stop(-50.0, 4.4, 0.0, "Hauling Parts -> Dispatch"),
+        stop(-22.6, 4.4, 0.0, "Hauling Parts -> Dispatch"),
+        stop(-22.6, 29.6, 0.0, "Hauling Parts -> Dispatch"),
+        stop(-3.5, 29.6, 0.0, "Hauling Parts -> Dispatch"),
+        stop(-3.5, 36.0, 0.0, "Docking South Dispatch"),
+        RouteStop {
+            manifest_event: Some(("drop", CargoCategory::Pallet, "ASSEMBLY PLANT", "SOUTH DISPATCH")),
+            ..stop(-3.5, 43.0, 3.0, "Unloading at Dispatch")
+        },
+        stop(-3.5, 36.0, 0.0, "Returning to Plant"),
+        stop(-3.5, 32.4, 0.0, "Returning to Plant"),
+        stop(-25.4, 32.4, 0.0, "Returning to Plant"),
+        stop(-25.4, 4.4, 0.0, "Returning to Plant"),
+    ];
+
+    // Box van facing +Z: chassis, cargo box, sloped cab, livery band, glass and lamps
+    let orange = Color::srgb(0.95, 0.47, 0.12);
+    let white = Color::srgb(0.97, 0.98, 1.0);
+    let dark = Color::srgb(0.16, 0.19, 0.23);
+    let mut body = Kit::new();
+    body.cube(Vec3::new(1.7, 0.25, 5.0), Vec3::new(0.0, 0.55, 0.0), dark);
+    body.bevel(Vec3::new(2.0, 2.0, 3.5), 0.08, Transform::from_xyz(0.0, 1.75, -0.75), white);
+    body.cube(Vec3::new(2.03, 0.3, 3.52), Vec3::new(0.0, 1.25, -0.75), orange);
+    body.bevel(Vec3::new(2.0, 1.25, 1.5), 0.12, Transform::from_xyz(0.0, 1.3, 1.75), white);
+    body.bevel(
+        Vec3::new(1.9, 0.9, 0.9),
+        0.12,
+        Transform::from_xyz(0.0, 2.1, 1.35).with_rotation(Quat::from_rotation_x(-0.5)),
+        white,
+    );
+    body.cube(Vec3::new(1.95, 0.22, 0.12), Vec3::new(0.0, 0.7, 2.52), dark);
+    for x in [-0.98_f32, 0.98] {
+        body.bevel(Vec3::new(0.06, 0.22, 0.14), 0.02, Transform::from_xyz(x * 1.06, 1.9, 1.95), dark);
+    }
+    // Rear doors split line and handles
+    body.cube(Vec3::new(0.03, 1.8, 0.02), Vec3::new(0.0, 1.75, -2.51), dark);
+    let mut glass = Kit::new();
+    glass.part(
+        Cuboid::new(1.7, 0.7, 0.04),
+        Transform::from_xyz(0.0, 2.1, 1.82).with_rotation(Quat::from_rotation_x(-0.5)),
+        Color::WHITE,
+    );
+    for x in [-1.0_f32, 1.0] {
+        glass.cube(Vec3::new(0.04, 0.5, 0.8), Vec3::new(x * 1.01, 1.95, 1.55), Color::WHITE);
+    }
+    let mut lamps = Kit::new();
+    for x in [-0.7_f32, 0.7] {
+        lamps.cube(Vec3::new(0.32, 0.16, 0.05), Vec3::new(x, 1.0, 2.52), Color::WHITE);
+    }
+    let mut tail = Kit::new();
+    for x in [-0.85_f32, 0.85] {
+        tail.cube(Vec3::new(0.14, 0.4, 0.05), Vec3::new(x, 1.3, -2.52), Color::WHITE);
+    }
+
+    let paint = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        perceptual_roughness: 0.38,
+        metallic: 0.12,
+        ..default()
+    });
+    let van = commands
+        .spawn((
+            YardTrafficVehicle {
+                code: "VAN-01".into(),
+                speed: 7.5,
+                stops,
+                current_idx: 1,
+                dwell_timer: 0.0,
+                cargo_code: None,
+            },
+            VehiclePhysics::truck("VAN-01", 7.5),
+            VehicleTag { id: "VAN-01".into() },
+            Transform::from_xyz(-50.0, 0.0, 4.4),
+            Visibility::default(),
+        ))
+        .with_children(|v| {
+            v.spawn((Mesh3d(meshes.add(body.build())), MeshMaterial3d(paint.clone())));
+            v.spawn((
+                Mesh3d(meshes.add(glass.build())),
+                MeshMaterial3d(materials.add(StandardMaterial {
+                    base_color: Color::srgb(0.09, 0.20, 0.33),
+                    perceptual_roughness: 0.08,
+                    metallic: 0.5,
+                    ..default()
+                })),
+            ));
+            v.spawn((
+                Mesh3d(meshes.add(lamps.build())),
+                MeshMaterial3d(materials.add(StandardMaterial {
+                    base_color: Color::srgb(1.0, 0.98, 0.88),
+                    emissive: LinearRgba::new(2.0, 1.9, 1.4, 1.0),
+                    ..default()
+                })),
+            ));
+            v.spawn((
+                Mesh3d(meshes.add(tail.build())),
+                MeshMaterial3d(materials.add(StandardMaterial {
+                    base_color: Color::srgb(0.92, 0.14, 0.14),
+                    emissive: LinearRgba::new(2.0, 0.15, 0.15, 1.0),
+                    ..default()
+                })),
+            ));
+            let w = meshes.add(wheel(0.36, 0.24, 0.5, Color::srgb(0.08, 0.09, 0.10), Color::WHITE));
+            for wz in [1.6_f32, -1.6] {
+                for wx in [-0.9_f32, 0.9] {
+                    v.spawn((
+                        SpinWheel::new(0.36),
+                        Mesh3d(w.clone()),
+                        MeshMaterial3d(wheel_mat.clone()),
+                        Transform::from_xyz(wx, 0.36, wz).with_rotation(Quat::from_rotation_y(FRAC_PI_2)),
+                    ));
+                }
+            }
+        })
+        .id();
+
+    // Livery lettering on both sides of the cargo box
+    let name = crate::labels::make_label(meshes, materials, images, "PORTYARD PARTS", Color::srgb(0.02, 0.42, 0.68), 0.26);
+    crate::labels::spawn_label(commands, &name, Vec3::new(1.02, 1.85, -0.75), crate::labels::FACE_POS_X, Some(van));
+    crate::labels::spawn_label(commands, &name, Vec3::new(-1.02, 1.85, -0.75), crate::labels::FACE_NEG_X, Some(van));
 }
 
 fn spawn_chassis_and_wheels(
@@ -563,6 +712,7 @@ pub fn update_yard_traffic(
             "REEFER-01" => telemetry.reefer_status = live_text,
             "TANKER-01" => telemetry.tanker_status = live_text,
             "RAIL-TRK-01" => telemetry.shuttle_status = live_text,
+            "VAN-01" => telemetry.van_status = live_text,
             _ => {}
         }
     }

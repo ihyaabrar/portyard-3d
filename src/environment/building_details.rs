@@ -33,6 +33,34 @@ pub fn spawn_building_details(
     fuel_depot(&mut k);
     lighthouse(&mut k, &mut g);
 
+    // Factory shutter curtains coil up when a yard vehicle comes to the door
+    let curtain = meshes.add(shutter_curtain(4.0, 4.4));
+    let opening = meshes.add(Cuboid::new(3.9, 4.3, 0.02));
+    let curtain_mat = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        perceptual_roughness: 0.5,
+        metallic: 0.3,
+        ..default()
+    });
+    let opening_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.10, 0.12, 0.15),
+        perceptual_roughness: 0.9,
+        ..default()
+    });
+    for x in FACTORY_SHUTTERS {
+        commands.spawn((
+            crate::environment::buildings::GarageDoor::new(2.2, 4.4),
+            Mesh3d(curtain.clone()),
+            MeshMaterial3d(curtain_mat.clone()),
+            Transform::from_xyz(x, 2.2, 8.96),
+        ));
+        commands.spawn((
+            Mesh3d(opening.clone()),
+            MeshMaterial3d(opening_mat.clone()),
+            Transform::from_xyz(x, 2.2, 8.99),
+        ));
+    }
+
     commands.spawn((
         bevy::light::NotShadowCaster,
         Mesh3d(meshes.add(k.build())),
@@ -74,19 +102,30 @@ fn seams_x(k: &mut Kit, x: f32, z0: f32, z1: f32, h: f32, pitch: f32) {
 }
 
 /// Roller shutter on a wall facing -Z: frame, slat lines, bottom rail and coil box.
+/// Roller shutter frame on a wall facing -Z: guide posts and coil box. The curtain itself
+/// is a separate animated entity (see `shutter_curtain`).
 fn shutter(k: &mut Kit, cx: f32, z: f32, w: f32, h: f32) {
-    k.cube(Vec3::new(w, h, 0.05), Vec3::new(cx, h * 0.5, z), Color::srgb(0.80, 0.84, 0.88));
-    let mut y = 0.25;
-    while y < h - 0.1 {
-        k.cube(Vec3::new(w, 0.025, 0.06), Vec3::new(cx, y, z), Color::srgb(0.62, 0.67, 0.72));
-        y += 0.22;
-    }
-    k.cube(Vec3::new(w, 0.1, 0.08), Vec3::new(cx, 0.05, z), DARK);
     for s in [-1.0_f32, 1.0] {
         k.cube(Vec3::new(0.12, h + 0.3, 0.12), Vec3::new(cx + s * (w * 0.5 + 0.06), (h + 0.3) * 0.5, z), DARK);
     }
     k.bevel(Vec3::new(w + 0.3, 0.5, 0.45), 0.06, Transform::from_xyz(cx, h + 0.25, z - 0.2), BLUE);
 }
+
+/// Shutter curtain centred on its own origin: slatted panel with a dark bottom rail.
+fn shutter_curtain(w: f32, h: f32) -> Mesh {
+    let mut k = Kit::new();
+    k.cube(Vec3::new(w, h, 0.05), Vec3::ZERO, Color::srgb(0.80, 0.84, 0.88));
+    let mut y = 0.25;
+    while y < h - 0.1 {
+        k.cube(Vec3::new(w, 0.025, 0.06), Vec3::new(0.0, y - h * 0.5, 0.0), Color::srgb(0.62, 0.67, 0.72));
+        y += 0.22;
+    }
+    k.cube(Vec3::new(w, 0.1, 0.08), Vec3::new(0.0, 0.05 - h * 0.5, 0.0), DARK);
+    k.build()
+}
+
+/// Factory shutter positions (x) on the north wall at z 8.98; 4 m wide, 4.4 m tall.
+const FACTORY_SHUTTERS: [f32; 2] = [-50.0, -38.0];
 
 /// Dock seal, bumpers and wheel guides in front of a dock door facing -Z.
 fn dock_seal(k: &mut Kit, cx: f32, z: f32, w: f32, h: f32) {
@@ -138,7 +177,7 @@ fn factory(k: &mut Kit, g: &mut Kit) {
     let (z_n, x_e) = (8.98_f32, -31.98_f32);
     seams_z(k, z_n, -56.0, -32.0, 7.7, 2.0);
     seams_x(k, x_e, 9.0, 26.0, 7.7, 2.0);
-    for x in [-50.0_f32, -38.0] {
+    for x in FACTORY_SHUTTERS {
         shutter(k, x, z_n - 0.02, 4.0, 4.4);
     }
     // Personnel door with canopy

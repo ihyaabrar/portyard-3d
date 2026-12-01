@@ -286,6 +286,13 @@ fn describe_vehicle(id: &str) -> (&'static str, &'static str, &'static str, &'st
             "Truk tangki minyak menyalurkan BBM dari Depot Minyak ke lengan pengisian Gerbong Tangki Kereta.",
             Vec3::new(2.2, 2.2, 4.0),
         ),
+        "VAN-01" => (
+            "Parts Delivery Van",
+            "Van Pengiriman Komponen (VAN-01)",
+            "Box van carrying parts from the Assembly Plant through its roller shutter to the South Dispatch dock.",
+            "Van boks membawa komponen dari Pabrik lewat pintu gulung ke dok Gudang Dispatch Selatan.",
+            Vec3::new(2.0, 2.2, 3.0),
+        ),
         "RAIL-TRK-01" => (
             "Inventory-to-Rail Cargo Truck",
             "Truk Distribusi Stasiun (RAIL-TRK-01)",
