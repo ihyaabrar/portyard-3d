@@ -34,8 +34,71 @@ impl Plugin for VehiclesPlugin {
                 traffic::update_yard_traffic,
                 animate_amber_beacons,
                 spin_wheels,
+                add_number_plates,
             ),
         );
+    }
+}
+
+/// Plate text, front plate centre and rear plate centre in the vehicle's local frame, and
+/// whether the vehicle drives along +X (the flatbed) instead of +Z.
+fn plate_spec(id: &str) -> Option<(&'static str, Vec3, Vec3, bool)> {
+    // Chassis trucks share `traffic::spawn_chassis_and_wheels`: frame ends at z 3.25 / -3.45
+    let chassis = |t| Some((t, Vec3::new(0.0, 0.66, 3.27), Vec3::new(0.0, 0.66, -3.47), false));
+    match id {
+        "TRK-ACTIVE" => Some(("B 9071 PYD", Vec3::new(3.59, 0.74, 0.0), Vec3::new(-3.53, 0.62, 0.0), true)),
+        "REEFER-01" => chassis("B 9402 PYR"),
+        "TANKER-01" => chassis("B 9517 PYT"),
+        "RAIL-TRK-01" => chassis("B 9638 PYK"),
+        "VAN-01" => Some(("B 9183 PYV", Vec3::new(0.0, 0.70, 2.59), Vec3::new(0.0, 0.55, -2.52), false)),
+        _ => None,
+    }
+}
+
+type PlateArt = (Handle<Mesh>, Handle<StandardMaterial>, Vec<(&'static str, crate::labels::LabelArt)>);
+
+/// Front and rear number plates, added whenever a road vehicle spawns (the flatbed respawns
+/// for every delivery).
+fn add_number_plates(
+    mut commands: Commands,
+    added: Query<(Entity, &VehicleTag), Added<VehicleTag>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    mut art: Local<Option<PlateArt>>,
+) {
+    use crate::labels::{FACE_NEG_X, FACE_NEG_Z, FACE_POS_X, FACE_POS_Z};
+    for (entity, tag) in &added {
+        let Some((text, front, rear, x_forward)) = plate_spec(&tag.id) else {
+            continue;
+        };
+        let (plate_mesh, plate_mat, texts) = art.get_or_insert_with(|| {
+            (
+                meshes.add(Cuboid::new(0.58, 0.15, 0.02)),
+                materials.add(StandardMaterial {
+                    base_color: Color::srgb(0.95, 0.96, 0.97),
+                    perceptual_roughness: 0.6,
+                    ..default()
+                }),
+                Vec::new(),
+            )
+        });
+        if !texts.iter().any(|(t, _)| *t == text) {
+            let label = crate::labels::make_label(&mut meshes, &mut materials, &mut images, text, Color::srgb(0.05, 0.05, 0.06), 0.06);
+            texts.push((text, label));
+        }
+        let label = &texts.iter().find(|(t, _)| *t == text).unwrap().1;
+        let (yaw_front, yaw_rear) = if x_forward { (FACE_POS_X, FACE_NEG_X) } else { (FACE_POS_Z, FACE_NEG_Z) };
+        for (pos, yaw) in [(front, yaw_front), (rear, yaw_rear)] {
+            let normal = Quat::from_rotation_y(yaw) * Vec3::Z;
+            commands.spawn((
+                Mesh3d(plate_mesh.clone()),
+                MeshMaterial3d(plate_mat.clone()),
+                Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(yaw)),
+                ChildOf(entity),
+            ));
+            crate::labels::spawn_label(&mut commands, label, pos + normal * 0.012, yaw, Some(entity));
+        }
     }
 }
 

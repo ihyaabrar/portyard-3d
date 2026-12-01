@@ -164,9 +164,7 @@ impl TruckAssets {
         }
         body.cube(Vec3::new(4.65, 0.52, 0.10), Vec3::new(-1.08, 1.30, -1.16), LIVERY_BLUE);
         body.cube(Vec3::new(4.65, 0.06, 0.12), Vec3::new(-1.08, 1.56, -1.16), FRAME_DARK);
-        // Rear number plate
-        body.cube(Vec3::new(0.03, 0.18, 0.52), Vec3::new(-3.5, 0.62, 0.0), CAB_WHITE);
-        body.cube(Vec3::new(0.035, 0.06, 0.40), Vec3::new(-3.5, 0.62, 0.0), FRAME_DARK);
+        // Number plates are lettered per vehicle by `vehicles::add_number_plates`
 
         // Bright metal: grille slats, bumper trim, fuel tank, exhaust, mirrors, steps, underride bar
         let mut metal = Kit::new();
