@@ -27,6 +27,9 @@ pub struct OrbitCamera {
     pub target_pitch: f32,
     pub radius: f32,
     pub target_radius: f32,
+    /// Smoothed offset `keep_eye_outside` adds to the orbit eye, so stepping in or out of a
+    /// building glides instead of snapping
+    pub eye_fix: Vec3,
 }
 
 impl Default for OrbitCamera {
@@ -40,13 +43,14 @@ impl Default for OrbitCamera {
             target_pitch: 0.54,
             radius: 56.0,
             target_radius: 56.0,
+            eye_fix: Vec3::ZERO,
         }
     }
 }
 
 fn spawn_orbit_camera(mut commands: Commands) {
-    let cam = OrbitCamera::default();
-    let tf = compute_camera_transform(&cam);
+    let mut cam = OrbitCamera::default();
+    let tf = compute_camera_transform(&mut cam, 1.0);
     commands.spawn((
         Camera3d::default(),
         // HDR + bloom so beacons, floodlights and lighthouse read as light sources at night;
@@ -72,11 +76,13 @@ fn spawn_orbit_camera(mut commands: Commands) {
     ));
 }
 
-fn compute_camera_transform(cam: &OrbitCamera) -> Transform {
+/// `blend` is how far the building correction moves toward its new value this frame (1 = snap).
+fn compute_camera_transform(cam: &mut OrbitCamera, blend: f32) -> Transform {
     let rot = Quat::from_euler(EulerRot::YXZ, cam.yaw, -cam.pitch, 0.0);
-    let offset = rot * Vec3::new(0.0, 0.0, cam.radius);
-    let eye = keep_eye_outside(cam.focus, cam.focus + offset, crate::picking::solid_building_boxes());
-    Transform::from_translation(eye).looking_at(cam.focus, Vec3::Y)
+    let raw = cam.focus + rot * Vec3::new(0.0, 0.0, cam.radius);
+    let fixed = keep_eye_outside(cam.focus, raw, crate::picking::solid_building_boxes());
+    cam.eye_fix = cam.eye_fix.lerp(fixed - raw, blend);
+    Transform::from_translation(raw + cam.eye_fix).looking_at(cam.focus, Vec3::Y)
 }
 
 /// Keeps the eye out of enclosed buildings by sliding it along the focus->eye ray. A target
@@ -323,7 +329,9 @@ fn update_orbit_camera(
     cam.pitch += (cam.target_pitch - cam.pitch) * lerp_t;
     cam.radius += (cam.target_radius - cam.radius) * lerp_t;
 
-    *tf = compute_camera_transform(&cam);
+    // ~0.4 s glide when the eye has to clear a building
+    let blend = (time.delta_secs() * 6.0).min(1.0);
+    *tf = compute_camera_transform(&mut cam, blend);
 }
 
 #[cfg(test)]
