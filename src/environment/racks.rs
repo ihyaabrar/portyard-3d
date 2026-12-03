@@ -95,12 +95,21 @@ impl RackRegistry {
         self.slots.len()
     }
 
+    /// Empties every slot, reserved ones included; only for a yard reset that also sends
+    /// every forklift home.
+    pub fn reset(&mut self) {
+        for slot in &mut self.slots {
+            slot.status = SlotStatus::Empty;
+            slot.cargo_entity = None;
+        }
+    }
+
+    /// Empties every occupied slot and returns the pallets that were in them. Reserved slots
+    /// belong to a forklift mid-job (storing, or picking for dispatch) and are left to it.
     pub fn clear_all(&mut self) -> Vec<Entity> {
         let mut entities = Vec::new();
-        for slot in &mut self.slots {
-            if let Some(ent) = slot.cargo_entity.take() {
-                entities.push(ent);
-            }
+        for slot in self.slots.iter_mut().filter(|s| s.status == SlotStatus::Occupied) {
+            entities.extend(slot.cargo_entity.take());
             slot.status = SlotStatus::Empty;
         }
         entities
@@ -262,5 +271,28 @@ mod tests {
         let second = reg.reserve_next_empty().expect("should reserve L2 second");
         assert_eq!(second, 0);
         assert_eq!(reg.reserve_next_empty(), None);
+    }
+
+    #[test]
+    fn clear_all_leaves_slots_a_forklift_has_reserved() {
+        let slot = |status, cargo: Option<u32>| RackSlot {
+            code: String::new(),
+            position: Vec3::ZERO,
+            approach_pos: Vec3::ZERO,
+            shelf_y: 0.25,
+            status,
+            cargo_entity: cargo.map(Entity::from_raw_u32).map(Option::unwrap),
+        };
+        let mut reg = RackRegistry::default();
+        reg.slots.push(slot(SlotStatus::Occupied, Some(1)));
+        reg.slots.push(slot(SlotStatus::Reserved, Some(2))); // outbound pick in progress
+        reg.slots.push(slot(SlotStatus::Reserved, None)); // inbound store in progress
+
+        let cleared = reg.clear_all();
+        assert_eq!(cleared.len(), 1);
+        assert_eq!(reg.slots[0].status, SlotStatus::Empty);
+        assert_eq!(reg.slots[1].status, SlotStatus::Reserved);
+        assert!(reg.slots[1].cargo_entity.is_some());
+        assert_eq!(reg.slots[2].status, SlotStatus::Reserved);
     }
 }

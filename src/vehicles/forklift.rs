@@ -424,13 +424,19 @@ pub fn update_forklift_system(
                 // Lower forks to rest height
                 fl.fork_height = (fl.fork_height - lift_speed * dt).max(0.22);
 
-                if config.operation_mode == OperationMode::Outbound {
-                    if let Some((slot_idx, pent)) = registry.reserve_next_occupied() {
-                        fl.target_pallet = Some(pent);
-                        fl.target_rack_slot = Some(slot_idx);
-                        fl.phase = ForkliftPhase::OutboundToAisle;
-                    }
-                } else if truck_ready {
+                // Outbound dispatches stored pallets first; with the racks empty a waiting
+                // truck is still unloaded, or it would sit at the bay forever
+                let dispatching = config.operation_mode == OperationMode::Outbound
+                    && match registry.reserve_next_occupied() {
+                        Some((slot_idx, pent)) => {
+                            fl.target_pallet = Some(pent);
+                            fl.target_rack_slot = Some(slot_idx);
+                            fl.phase = ForkliftPhase::OutboundToAisle;
+                            true
+                        }
+                        None => false,
+                    };
+                if !dispatching && truck_ready {
                     // Find an unreserved pallet on the truck
                     let mut chosen_pallet: Option<(Entity, Vec3)> = None;
                     for (pent, pallet, p_gtf) in &pallet_q {

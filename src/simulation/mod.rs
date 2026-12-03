@@ -364,6 +364,7 @@ fn process_sim_commands(
                             pallet.state,
                             CargoState::OnTruck { .. } | CargoState::ReservedByForklift
                         ) {
+                            manifest.remove_item(&pallet.manifest_code);
                             commands.entity(pent).despawn();
                         }
                     }
@@ -429,7 +430,7 @@ fn process_sim_commands(
                 for (pent, _) in &pallet_q {
                     commands.entity(pent).despawn();
                 }
-                let _ = registry.clear_all();
+                registry.reset();
                 // Reset forklifts
                 for (mut fl, mut tf) in &mut forklift_q {
                     fl.phase = ForkliftPhase::Idle;
@@ -439,24 +440,24 @@ fn process_sim_commands(
                     tf.translation = fl.home_pos;
                     tf.rotation = Quat::from_rotation_y(std::f32::consts::PI);
                 }
+                telemetry.sim_seconds = 0.0;
+                telemetry.trucks_completed = 0;
+                telemetry.containers_moved = 0;
+                telemetry.ships_completed = 0;
+                telemetry.trains_dispatched = 0;
+                telemetry.outbound_dispatched = 0;
+                telemetry.reset_kpi();
+                telemetry.selected_object = None;
+                selection.target = None;
+                telemetry.next_pallet_id = 0;
+                telemetry.logs.clear();
+                manifest.clear();
                 // Reset truck
                 if let Ok((truck_ent, mut truck, mut tf)) = truck_q.single_mut() {
                     truck.number = 1;
                     truck.phase = TruckPhase::Arriving;
                     truck.door_angle = 0.0;
                     tf.translation.x = TRUCK_SPAWN_X;
-                    telemetry.sim_seconds = 0.0;
-                    telemetry.trucks_completed = 0;
-                    telemetry.containers_moved = 0;
-                    telemetry.ships_completed = 0;
-                    telemetry.trains_dispatched = 0;
-                    telemetry.outbound_dispatched = 0;
-                    telemetry.reset_kpi();
-                    telemetry.selected_object = None;
-                    selection.target = None;
-                    telemetry.next_pallet_id = 0;
-                    telemetry.logs.clear();
-                    manifest.clear();
                     load_truck_pallets(
                         &mut commands,
                         &mut meshes,

@@ -381,11 +381,16 @@ pub fn animate_sts_crane(
     mut crane_q: Query<&mut StsCrane>,
     mut tf_q: Query<&mut Transform>,
     mut vis_q: Query<&mut Visibility>,
+    ship_q: Query<&crate::vehicles::ship::CargoShip>,
 ) {
     if config.paused {
         return;
     }
     let dt = time.delta_secs();
+    // A crane finishes the box it holds, then waits over the quay until a ship is alongside
+    let ship_alongside = ship_q
+        .iter()
+        .any(|s| s.phase == crate::vehicles::ship::ShipPhase::BerthedUnloading);
 
     const SHIP_TROLLEY_Z: f32 = -8.8;
     const QUAY_TROLLEY_Z: f32 = 0.2;
@@ -403,6 +408,7 @@ pub fn animate_sts_crane(
         let hoist_speed = if crane.index == 0 { 2.6 } else { 2.35 };
 
         match crane.phase {
+            CranePhase::MoveTrolleyToShip if !ship_alongside => {}
             CranePhase::MoveTrolleyToShip => {
                 let diff = SHIP_TROLLEY_Z - crane.trolley_z;
                 if diff.abs() < 0.06 {

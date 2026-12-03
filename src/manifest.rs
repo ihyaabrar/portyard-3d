@@ -196,12 +196,15 @@ impl ManifestRegistry {
         self.items.iter().take(limit).cloned().collect()
     }
 
+    /// Drops every row. The id counters keep running: cargo still aboard the ship, cranes or
+    /// yard traffic keeps its old code, and a restarted sequence would hand that code out again.
     pub fn clear(&mut self) {
         self.items.clear();
-        self.next_cnt_id = 0;
-        self.next_plt_id = 0;
-        self.next_oil_id = 0;
-        self.next_blk_id = 0;
+    }
+
+    /// Removes the row of cargo that left the simulation without being delivered.
+    pub fn remove_item(&mut self, code: &str) {
+        self.items.retain(|i| i.code != code);
     }
 }
 
