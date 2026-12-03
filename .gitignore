@@ -4,3 +4,8 @@
 .DS_Store
 Thumbs.db
 graphify-out/
+
+# Local editor / agent tooling
+.claude/
+.agents/
+skills-lock.json
