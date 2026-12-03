@@ -41,6 +41,7 @@ impl Plugin for EnvironmentPlugin {
                     buildings::animate_port_structures,
                     buildings::animate_garage_doors,
                     buildings::update_cutaway,
+                    skip_flat_shadow_casters,
                     rail_station::animate_rmg_crane,
                     effects::animate_atmospheric_effects,
                     warehouse::update_dock_status_light,
@@ -127,6 +128,19 @@ fn animate_sky_clouds(
     }
 }
 
+/// Paint, kerb-less roads, slabs, decals and the sea are too thin to throw a visible
+/// shadow, so they are left out of the shadow pass.
+fn skip_flat_shadow_casters(
+    mut commands: Commands,
+    added: Query<(Entity, &bevy::camera::primitives::Aabb), (Added<bevy::camera::primitives::Aabb>, Without<bevy::light::NotShadowCaster>)>,
+) {
+    for (entity, aabb) in &added {
+        if aabb.half_extents.y < 0.06 {
+            commands.entity(entity).insert(bevy::light::NotShadowCaster);
+        }
+    }
+}
+
 fn setup_lighting(mut commands: Commands) {
     commands.insert_resource(ClearColor(Color::srgb(0.82, 0.91, 0.99)));
     commands.insert_resource(GlobalAmbientLight {
@@ -169,7 +183,7 @@ fn lighting_preset(mode: LightingMode) -> LightingPreset {
             sun_illuminance: 14_500.0,
             sun_pos: Vec3::new(36.0, 48.0, 28.0),
             flood_intensity: 0.0,
-            bloom: 0.04,
+            bloom: 0.0,
         },
         LightingMode::Sunset => LightingPreset {
             sky: Color::srgb(0.95, 0.78, 0.66),

@@ -56,10 +56,14 @@ fn spawn_orbit_camera(mut commands: Commands) {
         // HDR + bloom so beacons, floodlights and lighthouse read as light sources at night;
         // intensity follows the lighting mode (see environment::update_lighting_mode)
         Hdr,
+        // Zero intensity skips the bloom passes; Sunset/Night raise it
+        // (see environment::update_lighting_mode)
         Bloom {
-            intensity: 0.04,
+            intensity: 0.0,
             ..Bloom::NATURAL
         },
+        // The default 4x MSAA on an HDR target costs integrated GPUs most of a frame
+        Msaa::Off,
         DistanceFog {
             color: Color::srgb(0.82, 0.91, 0.99),
             falloff: FogFalloff::Linear {

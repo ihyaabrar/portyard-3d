@@ -32,7 +32,7 @@ pub fn spawn_ground_and_port(
     commands.spawn((
         OceanSurface,
         // Subdivided so animate_ocean_surface can displace real swell into it
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(360.0, 140.0).subdivisions(71))),
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(360.0, 140.0).subdivisions(35))),
         MeshMaterial3d(ocean_mat),
         Transform::from_xyz(0.0, -1.35, -80.0),
     ));
@@ -687,12 +687,18 @@ pub fn animate_ocean_surface(
     ocean_q: Query<&Mesh3d, With<OceanSurface>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut shimmer_q: Query<(&OceanShimmer, &mut Transform), Without<OceanSurface>>,
+    mut last_swell: Local<f32>,
 ) {
     if config.paused {
         return;
     }
     let t = time.elapsed_secs();
-    for mesh_handle in &ocean_q {
+    // The swell is slow; reshaping and re-uploading the sea at 20 Hz is indistinguishable
+    let reshape = t - *last_swell >= 0.05;
+    if reshape {
+        *last_swell = t;
+    }
+    for mesh_handle in ocean_q.iter().filter(|_| reshape) {
         let Some(mut mesh) = meshes.get_mut(&mesh_handle.0) else {
             continue;
         };
