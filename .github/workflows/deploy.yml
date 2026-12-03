@@ -55,6 +55,8 @@ jobs:
 
       - name: Install Trunk
         uses: jetli/trunk-action@v0.5.0
+        with:
+          version: "v0.22.2"
 
       - name: Build optimized WASM release
         run: trunk build --release --public-url "./"

@@ -10,6 +10,8 @@
       error_title: "WebGL2 Required",
       error_webgl: "This browser could not initialize WebGL2 for the Rust 3D engine. Enable hardware acceleration or open in Chrome, Edge, or Firefox.",
       retry_btn: "Reload Simulation",
+      error_load_title: "Simulation Failed to Start",
+      error_load: "The 3D engine stopped while loading or running. Reload to try again; if it keeps failing, update the browser or enable hardware acceleration.",
       status_running: "Running",
       status_paused: "Paused",
       light_day: "Day",
@@ -102,6 +104,8 @@
       error_title: "WebGL2 Diperlukan",
       error_webgl: "Browser ini tidak dapat menjalankan WebGL2 untuk engine Rust 3D. Aktifkan akselerasi hardware atau buka di Chrome, Edge, atau Firefox.",
       retry_btn: "Muat Ulang Simulasi",
+      error_load_title: "Simulasi Gagal Dimulai",
+      error_load: "Engine 3D berhenti saat dimuat atau berjalan. Muat ulang untuk mencoba lagi; jika terus gagal, perbarui browser atau aktifkan akselerasi hardware.",
       status_running: "Berjalan",
       status_paused: "Dijeda",
       light_day: "Siang",
@@ -407,7 +411,42 @@
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   }
 
+  // Buttons flip optimistically on click; the snapshot is the truth (a click made while the
+  // engine was still loading never reached it, and dragging the camera leaves its preset).
+  function setPressed(attr, isActive) {
+    document.querySelectorAll(`[${attr}]`).forEach((b) => {
+      const active = isActive(b.getAttribute(attr));
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+  }
+  function syncControls(snap) {
+    const state = [snap.paused, snap.speed, snap.lighting, snap.operation_mode, snap.camera_preset, snap.follow_target];
+    if (!changed("controls", state)) return;
+    if (isPaused !== Boolean(snap.paused)) {
+      isPaused = Boolean(snap.paused);
+      updatePlayPauseVisual();
+    }
+    setPressed("data-speed", (v) => parseFloat(v) === snap.speed);
+    setPressed("data-lighting", (v) => v === snap.lighting);
+    setPressed("data-opmode", (v) => v === snap.operation_mode);
+    setPressed("data-cam", (v) => v === snap.camera_preset);
+    setPressed("data-follow", (v) => v === snap.follow_target);
+  }
+
+  // Shows the error card in place of the loading screen (or over a crashed sim)
+  function showFatal(titleKey, detailKey) {
+    $("loading-overlay").hidden = true;
+    const title = $("error-overlay").querySelector(".state-title");
+    title.setAttribute("data-i18n", titleKey);
+    title.textContent = I18N[currentLang][titleKey];
+    $("error-detail").setAttribute("data-i18n", detailKey);
+    $("error-detail").textContent = I18N[currentLang][detailKey];
+    $("error-overlay").hidden = false;
+  }
+
   function renderTelemetry(snap) {
+    syncControls(snap);
     setText("sim-clock", formatClock(snap.sim_seconds || 0));
     const occ = snap.racks_occupied || 0;
     const cap = snap.racks_capacity || 24;
@@ -765,9 +804,27 @@
 
   function init() {
     if (!checkWebGL2Support()) {
-      $("loading-overlay").hidden = true;
-      $("error-overlay").hidden = false;
+      showFatal("error_title", "error_webgl");
     }
+
+    // A failed wasm fetch/instantiate rejects Trunk's loader, and a Rust panic (panic=abort)
+    // traps as WebAssembly.RuntimeError; without this the loading screen would spin forever.
+    // winit throws a deliberate "Using exceptions for control flow" error to start its loop.
+    let engineStarted = false;
+    const onEngineError = (err) => {
+      const msg = String((err && err.message) || err || "");
+      if (msg.includes("Using exceptions for control flow")) return;
+      const wasmTrap =
+        err instanceof WebAssembly.RuntimeError ||
+        err instanceof WebAssembly.CompileError ||
+        err instanceof WebAssembly.LinkError ||
+        /unreachable|wasm/i.test(msg);
+      if (wasmTrap || !engineStarted) {
+        showFatal("error_load_title", "error_load");
+      }
+    };
+    window.addEventListener("error", (ev) => onEngineError(ev.error || ev.message));
+    window.addEventListener("unhandledrejection", (ev) => onEngineError(ev.reason));
 
     // Default collapsed inspector on narrow mobile viewports so 3D canvas has room
     if (window.innerWidth <= 900) {
@@ -863,11 +920,15 @@
     $("btn-export-manifest").addEventListener("click", exportManifestCsv);
 
     // Manifest Category Filter Chips
+    document.querySelectorAll("[data-mfilter]").forEach((b) => {
+      b.setAttribute("aria-pressed", String(b.classList.contains("is-active")));
+    });
     document.querySelectorAll("[data-mfilter]").forEach((btn) => {
       btn.addEventListener("click", () => {
         manifestFilter = btn.getAttribute("data-mfilter");
         document.querySelectorAll("[data-mfilter]").forEach((b) => {
           b.classList.toggle("is-active", b === btn);
+          b.setAttribute("aria-pressed", String(b === btn));
         });
         renderManifestLedger();
       });
@@ -931,6 +992,23 @@
 
     // Keyboard shortcuts (R-32)
     window.addEventListener("keydown", (ev) => {
+      const modal = $("help-modal");
+      if (ev.key === "Tab" && !modal.hidden) {
+        const items = [...modal.querySelectorAll("button, [href], [tabindex]:not([tabindex='-1'])")];
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (!modal.contains(document.activeElement)) {
+          ev.preventDefault();
+          first.focus();
+        } else if (ev.shiftKey && document.activeElement === first) {
+          ev.preventDefault();
+          last.focus();
+        } else if (!ev.shiftKey && document.activeElement === last) {
+          ev.preventDefault();
+          first.focus();
+        }
+        return;
+      }
       if (ev.key === "Escape") {
         closeHelpModal();
         if (window.innerWidth <= 900) {
@@ -985,6 +1063,8 @@
     window.setInterval(() => {
       if (!engineReady && bridge.getAttribute("data-ready") === "true") {
         engineReady = true;
+        engineStarted = true;
+        $("loading-detail").setAttribute("data-i18n", "loading_shaders");
         $("loading-detail").textContent = I18N[currentLang].loading_shaders;
       }
       const raw = bridge.getAttribute("data-telemetry");
