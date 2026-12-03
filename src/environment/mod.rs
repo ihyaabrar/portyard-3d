@@ -1,3 +1,4 @@
+pub mod batching;
 pub mod building_details;
 pub mod buildings;
 pub mod effects;
@@ -42,6 +43,7 @@ impl Plugin for EnvironmentPlugin {
                     buildings::animate_garage_doors,
                     buildings::update_cutaway,
                     skip_flat_shadow_casters,
+                    batching::batch_static_meshes.after(skip_flat_shadow_casters),
                     rail_station::animate_rmg_crane,
                     effects::animate_atmospheric_effects,
                     warehouse::update_dock_status_light,
